@@ -7,8 +7,8 @@ import { buildHours, fetchForecasts, minuteNow, nowKey, tideName, weatherName } 
 const $ = (id) => document.getElementById(id);
 // index.html が app.js に付けた番号を、データの読み込みにも付ける(scripts/stamp.mjs)
 const version = new URL(import.meta.url).search;
-const json = async (path) => {
-  const res = await fetch(path + version);
+const json = async (path, options) => {
+  const res = await fetch(path + version, options);
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
   return res.json();
 };
@@ -291,6 +291,22 @@ async function loadConditions() {
   state.loaded = true;
 }
 
+/** 釣り場と魚のデータ。電波が弱い所でも記録を見たり書いたりできるよう、前回の分を端末に残しておき、読めない時に使う。 */
+async function loadBasics() {
+  const kept = localStorage.getItem('basics');
+  try {
+    const options = kept ? { signal: AbortSignal.timeout(10e3) } : undefined;
+    const ids = await json('data/spots/index.json', options);
+    const basics = await Promise.all([Promise.all(ids.map((id) => json(`data/spots/${id}.json`, options))), json('data/species.json', options)]);
+    try { localStorage.setItem('basics', JSON.stringify(basics)); } catch (err) { console.error(err); }
+    return basics;
+  } catch (err) {
+    if (!kept) throw err;
+    console.error(err);
+    return JSON.parse(kept);
+  }
+}
+
 /** URLの # 以降で画面を切り替える。 #/ は一覧、 #/釣り場/魚/日時 は詳細。 */
 function route() {
   const [, id, ...rest] = location.hash.split('/');
@@ -381,11 +397,7 @@ $('fish-filter').addEventListener('change', (e) => { state.filter = e.target.val
 window.addEventListener('hashchange', () => { route(); if (state.spot || /^#\/log\/./.test(location.hash)) window.scrollTo(0, 0); });
 
 try {
-  const ids = await json('data/spots/index.json');
-  [state.spots, state.all] = await Promise.all([
-    Promise.all(ids.map((id) => json(`data/spots/${id}.json`))),
-    json('data/species.json'),
-  ]);
+  [state.spots, state.all] = await loadBasics();
   await initLog({
     spots: state.spots, all: state.all, minuteNow,
     tides: (spotId) => state.data[spotId]?.tides ?? null,

@@ -1,7 +1,7 @@
 // 釣果の記録ページ。app.js から必要なもの(釣り場・魚・潮位など)を受け取って動く。
 import { fetchPast, nowKey, tideName, weatherName } from './conditions.js';
 import { compass } from './judge.js';
-import { cleanCond, exportFile, importBackup, loadCatches, removeCatch, saveCatch, shrinkPhoto, summarize } from './store.js';
+import { addCond, cleanCond, exportFile, importBackup, loadCatches, loadDrafts, removeCatch, removeDraft, saveCatch, saveDraft, shrinkPhoto, summarize } from './store.js';
 
 const MAX_PHOTOS = 4;
 const LIGHT = { day: '日中', twilight: '朝夕', night: '夜' };
@@ -9,16 +9,46 @@ export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 
 let ctx;
 let records = [];
-let available = true;
+let available = true; // 記録を読み出せたか
+let drafts = new Map(); // 書きかけ。'new' か、直している記録の id ごとに1つ
+let draftTimer;
 let form = null;
 let urls = [];
 const root = () => document.getElementById('log-view');
 const photoUrl = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
 const freeUrls = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; };
 
+const UNREADABLE = '記録を読み出せませんでした。記録は消えずに残っている可能性があります。アイコンやブラウザのデータは消さないでください。';
+
+/** 記録を読み出す。起動直後は一時的に失敗することがあるので、少し待って読み直す。 */
+async function loadRecords() {
+  for (const wait of [0, 300, 1000]) {
+    if (wait) await new Promise((r) => { setTimeout(r, wait); });
+    try { records = await loadCatches(); available = true; return; } catch (err) { console.error(err); available = false; }
+  }
+}
+
 export async function initLog(context) {
   ctx = context;
-  try { records = await loadCatches(); } catch (err) { console.error(err); available = false; }
+  await loadRecords();
+  try { drafts = new Map((await loadDrafts()).map((d) => [d.id, d])); } catch (err) { console.error(err); }
+}
+
+/** 入力中の内容を書きかけとして残す。別の画面へ移っても、アプリが閉じられても続きから書ける。 */
+function keepDraft() {
+  if (!form || form.saved) return;
+  const f = root().querySelector('form').elements;
+  const texts = Object.fromEntries(['at', 'spotId', 'place', 'species', 'fish', 'count', 'size', 'method', 'bait', 'memo'].map((k) => [k, f[k].value]));
+  const id = form.isNew ? 'new' : form.record.id;
+  drafts.set(id, { id, base: form.record, record: { ...form.record, ...texts, caught: f.caught.value === 'yes', photos: [...form.photos] } });
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => writeDraft(id), 400);
+}
+const writeDraft = (id) => { if (drafts.has(id)) saveDraft(drafts.get(id)).catch(console.error); };
+function dropDraft(id) {
+  clearTimeout(draftTimer);
+  drafts.delete(id);
+  removeDraft(id).catch(console.error);
 }
 
 const spotName = (r) => ctx.spots.find((s) => s.id === r.spotId)?.name ?? (r.place || '場所の記録なし');
@@ -54,6 +84,7 @@ export function spotCatches(spot, speciesId) {
     s.seaTemp && `水温${span(s.seaTemp, 1, '℃')}`, s.wind && `風${span(s.wind, 0, 'm')}`,
     s.rising + s.falling > 0 && `上げ潮${s.rising}回・下げ潮${s.falling}回`,
   ].filter(Boolean).join('、') : '';
+  if (!available) return `<h2>ここでの自分の釣果</h2><p>${UNREADABLE}</p><p class="actions"><a href="#/log">釣果のページで読み込み直す</a></p>`;
   return `<h2>ここでの自分の釣果</h2>
     ${mine.length ? `<p><strong>${name}は${s.tries}回の記録のうち${s.hits}回釣れています。</strong>${s.hits ? `合計${s.total}匹${s.maxSize ? `、最大${s.maxSize}cm` : ''}。` : ''}</p>` : `<p>${name}の記録はまだありません。</p>`}
     ${found ? `<p>釣れた時の条件: ${found}</p>` : ''}
@@ -67,22 +98,27 @@ const unsaved = () => {
   return records.filter((r) => r.updatedAt > last).length;
 };
 
+/** 直しかけの元になった記録が、その後変わっていないか。 */
+const current = (d) => records.some((r) => r.id === d.id && r.updatedAt === d.base.updatedAt);
+
 function renderRecords(message = '') {
   form = null;
   freeUrls();
   const s = summarize(records);
   const left = unsaved();
-  root().innerHTML = `<header class="list-head"><h1>釣果の記録</h1><a class="button" href="#/log/new">記録する</a></header>
+  root().innerHTML = `<header class="list-head"><h1>釣果の記録</h1>${available ? '<a class="button" href="#/log/new">記録する</a>' : ''}</header>
     <main>
-      <p class="notice" role="status" ${message || !available ? '' : 'hidden'}>${available ? esc(message) : 'このブラウザでは記録を保存できません。プライベートブラウズを使っている場合は、通常の画面で開いてください。'}</p>
+      <p class="notice" role="status" ${message || !available ? '' : 'hidden'}>${available ? esc(message) : `${UNREADABLE}プライベートブラウズを使っている場合は、通常の画面で開いてください。`}</p>
+      ${available ? '' : '<p class="actions"><button type="button" class="button main" data-log="reload">もう一度読み込む</button></p>'}
+      ${available ? [...drafts.values()].filter((d) => d.id === 'new' || current(d)).map((d) => `<p class="notice calm"><a href="#/log/${d.id === 'new' ? 'new' : `edit/${encodeURIComponent(d.id)}`}">${d.id === 'new' ? 'まだ保存していない、書きかけの釣果があります' : `${dateText(d.base.at)}の記録に、まだ保存していない変更があります`}（続きを書く）</a></p>`).join('') : ''}
       ${records.length ? `<p>${s.tries}件の記録、うち釣れたのは${s.hits}件、合計${s.total}匹です。</p><ul class="catches">${records.map((r) => card(r, true)).join('')}</ul>`
-    : '<p>まだ記録がありません。釣れなかった日も残しておくと、釣れにくい条件が見えてきます。</p>'}
+    : available ? '<p>まだ記録がありません。釣れなかった日も残しておくと、釣れにくい条件が見えてきます。</p>' : ''}
       <section><h2>バックアップ</h2>
         <p>記録と写真は、この端末のブラウザの中だけに保存されます。ほかの人には見えませんが、ブラウザのデータを消すと記録も消えます。ときどきファイルに書き出してください。</p>
         ${left ? `<p><strong>まだ書き出していない記録が${left}件あります。</strong></p>` : ''}
         <p class="actions"><button type="button" class="button" data-log="export" ${records.length ? '' : 'hidden'}>ファイルに書き出す</button>
         <label class="button">ファイルから戻す<input type="file" accept=".json,application/json" data-log="import" class="visually-hidden"></label></p>
-        <p><strong>iPhoneでは、ホーム画面に追加したアイコンから開いて使ってください。</strong>Safariの画面で記録すると、しばらく開かなかった時に自動で消されることがあります。アイコンから開いた画面とSafariの画面では、記録は別々に保存されます。</p>
+        <p><strong>iPhoneでは、ホーム画面に追加したアイコンから開いて使ってください。</strong>Safariの画面で記録すると、しばらく開かなかった時に自動で消されることがあります。アイコンから開いた画面とSafariの画面では、記録は別々に保存されます。<strong>アイコンを消すと、記録も消えることがあります。</strong>消す前に、必ずファイルに書き出してください。</p>
         <p class="fine">書き出したファイルには、写真とメモも入ります。</p>
       </section>
     </main>`;
@@ -97,11 +133,14 @@ function fishOptions(spotId, current) {
   return `${first.length ? `<optgroup label="この釣り場の対象">${list(first)}</optgroup>` : ''}<optgroup label="ほかの魚">${list(rest)}${option('', 'その他・わからない', current)}</optgroup>`;
 }
 
-function renderForm(record, isNew) {
-  form = { record, isNew, photos: [...record.photos], busy: false };
+function renderForm(original, isNew) {
+  const kept = drafts.get(isNew ? 'new' : original.id);
+  const draft = kept && (isNew || current(kept)) ? kept : null;
+  const record = draft?.record ?? original;
+  form = { record: draft?.base ?? original, isNew, photos: [...record.photos], busy: false, adding: null, saved: false };
   freeUrls();
-  root().innerHTML = `<header class="list-head"><h1>${isNew ? '釣果を記録する' : '記録を直す'}</h1><a href="#/log">やめて戻る</a></header>
-    <main><form class="log-form" novalidate>
+  root().innerHTML = `<header class="list-head"><h1>${isNew ? '釣果を記録する' : '記録を直す'}</h1><a href="#/log">戻る</a></header>
+    <main>${draft ? '<p class="notice calm">前に書きかけた内容を戻しました。 <button type="button" class="link" data-log="restart">書きかけを消す</button></p>' : ''}<form class="log-form" novalidate>
       <fieldset class="choice"><legend>結果</legend>
         <label><input type="radio" name="caught" value="yes" ${record.caught ? 'checked' : ''}><span>釣れた</span></label>
         <label><input type="radio" name="caught" value="no" ${record.caught ? '' : 'checked'}><span>釣れなかった</span></label></fieldset>
@@ -120,7 +159,7 @@ function renderForm(record, isNew) {
       <div><p class="label">写真（${MAX_PHOTOS}枚まで）</p><div class="photos"></div>
         <label class="button" data-add-photo>写真を選ぶ<input type="file" accept="image/*" multiple data-log="photo" class="visually-hidden"></label></div>
       <p class="fine">天気・風・潮・水温は、日時と釣り場から自動で付きます。写真は縮小して保存し、写真に含まれる撮影場所の情報は取り除きます。</p>
-      <p class="notice" role="alert" hidden></p>
+      <p class="notice" id="log-error" role="alert" hidden></p>
       <p class="actions"><button class="button main">保存する</button>${isNew ? '' : '<button type="button" class="link remove" data-log="remove">この記録を消す</button>'}</p>
     </form></main>`;
   syncForm();
@@ -154,12 +193,12 @@ function syncForm() {
 
 function renderPhotos() {
   freeUrls();
-  root().querySelector('.photos').innerHTML = form.photos.map((p, i) => `<figure><img src="${photoUrl(p)}" alt="写真${i + 1}"><button type="button" class="link" data-log="drop" data-index="${i}">外す</button></figure>`).join('');
-  root().querySelector('[data-add-photo]').hidden = form.photos.length >= MAX_PHOTOS;
+  root().querySelector('.photos').innerHTML = form.photos.map((p, i) => `<figure><img src="${photoUrl(p)}" alt="写真${i + 1}"><button type="button" class="link" data-log="drop" data-index="${i}">外す</button></figure>`).join('') + (form.adding ? '<p role="status">写真を準備しています…</p>' : '');
+  root().querySelector('[data-add-photo]').hidden = form.adding || form.photos.length >= MAX_PHOTOS;
 }
 
 function say(message) {
-  const el = root().querySelector('.notice');
+  const el = document.getElementById('log-error');
   el.hidden = !message;
   el.textContent = message;
   if (message) el.scrollIntoView({ block: 'center' });
@@ -179,15 +218,29 @@ function backToRecords() {
 async function save() {
   if (form.busy) return;
   const editing = form;
+  const here = location.hash;
+  const button = root().querySelector('button.main');
+  const refuse = (message) => {
+    editing.busy = false;
+    button.textContent = '保存する';
+    if (form === editing) say(message);
+    else if (!form) renderRecords(message);
+  };
+  editing.busy = true;
+  button.textContent = '保存しています…';
+  // 写真の準備が終わる前に保存すると、その写真が抜けてしまう
+  const failed = await editing.adding;
+  if (form !== editing) return; // 待つ間に別の画面へ移った。内容は書きかけに残っている
+  if (failed) { refuse(failed); return; }
   const f = root().querySelector('form').elements;
   const at = f.at.value.slice(0, 16);
-  if (!at) return say('日時を入れてください。');
-  if (at > ctx.minuteNow()) return say('日時が未来になっています。');
+  if (!at) { refuse('日時を入れてください。'); return; }
+  if (at > ctx.minuteNow()) { refuse('日時が未来になっています。'); return; }
   const caught = f.caught.value === 'yes';
   const number = (input) => (caught && input.value !== '' ? Number(input.value) : null);
   const [count, size] = [number(f.count), number(f.size)];
-  if (count != null && !(Number.isInteger(count) && count > 0)) return say('数は1以上の整数で入れてください。');
-  if (size != null && !(size > 0)) return say('大きさは0より大きい数で入れてください。');
+  if (count != null && !(Number.isInteger(count) && count > 0)) { refuse('数は1以上の整数で入れてください。'); return; }
+  if (size != null && !(size > 0)) { refuse('大きさは0より大きい数で入れてください。'); return; }
   const old = editing.record;
   const next = {
     id: old.id, at, spotId: f.spotId.value, place: f.spotId.value ? '' : f.place.value.trim(),
@@ -196,8 +249,6 @@ async function save() {
     photos: editing.photos, cond: old.cond, updatedAt: Date.now(),
   };
   if (old.at.slice(0, 13) !== at.slice(0, 13) || old.spotId !== next.spotId) next.cond = null;
-  editing.busy = true;
-  root().querySelector('button.main').textContent = '保存しています…';
   try {
     // 先に記録だけ保存し、天気は後から付ける(電波が弱くても入力を失わないため)
     await saveCatch(next);
@@ -205,11 +256,15 @@ async function save() {
     records = await loadCatches();
   } catch (err) {
     console.error(err);
-    editing.busy = false;
-    root().querySelector('button.main').textContent = '保存する';
-    return say('保存できませんでした。端末の空き容量を確認してください。');
+    refuse(err?.name === 'QuotaExceededError'
+      ? '保存できませんでした。端末の空き容量を確認してください。'
+      : '保存できませんでした。もう一度「保存する」を押してください。それでもだめなら、アプリを開き直すと続きから書けます。');
+    return;
   }
-  backToRecords();
+  editing.saved = true;
+  dropDraft(editing.isNew ? 'new' : old.id);
+  if (location.hash === here) backToRecords();
+  else ctx.refresh();
   if (!next.cond) await fillConditions();
 }
 
@@ -218,13 +273,13 @@ export async function fillConditions() {
   let changed = false;
   for (const r of records.filter((x) => !x.cond && ctx.spots.some((s) => s.id === x.spotId)).slice(0, 10)) {
     const cond = await conditionsFor(r);
-    const latest = records.find((x) => x.id === r.id);
-    if (!cond || latest !== r) continue; // 待っている間に直された・消された記録には触らない
-    r.cond = cond;
-    await saveCatch(r);
+    if (!cond) continue;
+    await addCond(r, cond);
     changed = true;
   }
-  if (changed) ctx.refresh();
+  if (!changed) return;
+  records = await loadCatches();
+  ctx.refresh();
 }
 
 export const refreshLog = () => { if (!form) renderRecords(); };
@@ -262,24 +317,46 @@ async function writeBackup() {
 export function bindLog() {
   const view = root();
   view.addEventListener('submit', (e) => { e.preventDefault(); save(); });
-  view.addEventListener('input', (e) => { if (['method', 'bait'].includes(e.target.name)) renderPicks(e.target.name); });
+  view.addEventListener('input', (e) => {
+    if (['method', 'bait'].includes(e.target.name)) renderPicks(e.target.name);
+    if (e.target.name) keepDraft();
+  });
+  // 裏に回るとそのまま閉じられることがあるので、待たずに書き込む
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(draftTimer); drafts.forEach((d) => writeDraft(d.id)); } });
   view.addEventListener('change', async (e) => {
     const kind = e.target.dataset.log;
     if (kind === 'photo') {
       const editing = form;
       const files = [...e.target.files];
       e.target.value = '';
-      let failed = files.length > MAX_PHOTOS - editing.photos.length ? `写真は${MAX_PHOTOS}枚までです。` : '';
-      for (const file of files.slice(0, MAX_PHOTOS - editing.photos.length)) {
-        try { editing.photos.push(await shrinkPhoto(file)); } catch { failed = '読み込めない写真がありました。'; }
+      editing.adding = (async () => {
+        let failed = files.length > MAX_PHOTOS - editing.photos.length ? `写真は${MAX_PHOTOS}枚までです。` : '';
+        for (const file of files.slice(0, MAX_PHOTOS - editing.photos.length)) {
+          try { editing.photos.push(await shrinkPhoto(file)); } catch { failed = '読み込めない写真がありました。'; }
+        }
+        return failed;
+      })();
+      renderPhotos();
+      keepDraft();
+      const failed = await editing.adding;
+      editing.adding = null;
+      // 一度離れて同じ書きかけに戻っている時は、今の入力画面のほうに写真を渡す
+      if (form && form.record === editing.record) { form.photos = editing.photos; renderPhotos(); say(failed); keepDraft(); } else {
+        // 準備中に別の画面へ移った時も、書きかけに写真を加える
+        const draft = drafts.get(editing.isNew ? 'new' : editing.record.id);
+        if (draft?.base === editing.record) { draft.record.photos = [...editing.photos]; writeDraft(draft.id); }
       }
-      if (form === editing) { renderPhotos(); say(failed); }
     } else if (kind === 'import') {
       try {
         const added = await importBackup(await e.target.files[0].text());
         records = await loadCatches();
         renderRecords(added ? `${added}件の記録を戻しました。` : '新しく戻す記録はありませんでした。');
-      } catch (err) { console.error(err); renderRecords('ファイルを読み込めませんでした。FishingSpotで書き出したファイルか確認してください。'); }
+      } catch (err) {
+        console.error(err);
+        if (err.added === undefined) { renderRecords('ファイルを読み込めませんでした。FishingSpotで書き出したファイルか確認してください。'); return; }
+        await loadRecords();
+        renderRecords(`途中で止まりました。${err.added}件は戻せています。空き容量を確認して、同じファイルをもう一度選ぶと続きから戻せます。`);
+      }
     } else if (form && !['method', 'bait'].includes(e.target.name)) {
       // 釣り方とエサは input で描き直し済み。ここでも描き直すと、押しかけた候補のボタンが消えてしまう
       if (e.target.name === 'spotId') {
@@ -287,6 +364,7 @@ export function bindLog() {
         select.innerHTML = fishOptions(e.target.value, select.value);
       }
       syncForm();
+      keepDraft();
     }
   });
   view.addEventListener('click', async (e) => {
@@ -298,12 +376,17 @@ export function bindLog() {
       input.value = input.value.trim() === value ? '' : value; // もう一度押すと取り消し
       renderPicks(name);
       [...view.querySelectorAll(`[data-picks="${name}"] button`)].find((b) => b.dataset.value === value)?.focus({ preventScroll: true });
+      keepDraft();
     }
-    if (el.dataset.log === 'drop') { form.photos.splice(Number(el.dataset.index), 1); renderPhotos(); }
+    if (el.dataset.log === 'reload') { el.disabled = true; await loadRecords(); if (!form) renderRecords(); if (available) fillConditions().catch(console.error); }
+    if (el.dataset.log === 'restart' && window.confirm('書きかけの内容を消します。保存済みの記録は消えません。')) { dropDraft(form.isNew ? 'new' : form.record.id); showLog(location.hash.split('/').slice(2)); }
+    if (el.dataset.log === 'drop') { form.photos.splice(Number(el.dataset.index), 1); renderPhotos(); keepDraft(); }
     if (el.dataset.log === 'export') writeBackup().catch((err) => { console.error(err); renderRecords('書き出せませんでした。'); });
     if (el.dataset.log === 'remove' && window.confirm('この記録と写真を消します。元に戻せません。')) {
-      await removeCatch(form.record.id);
-      records = await loadCatches();
+      const { id } = form.record;
+      try { await removeCatch(id); records = await loadCatches(); } catch (err) { console.error(err); say('消せませんでした。もう一度試してください。'); return; }
+      form.saved = true;
+      dropDraft(id);
       backToRecords();
     }
   });

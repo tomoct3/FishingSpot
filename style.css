@@ -167,6 +167,7 @@ main > section { scroll-margin-top: 76px; }
 .mark.l1, .mark.l0 { color: var(--sub); }
 .mark.danger { color: var(--danger); }
 .notice { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--danger); border-radius: 8px; }
+.notice.calm { margin-bottom: 20px; border-color: var(--sub); }
 
 main > .verdict { display: grid; gap: 20px; margin-top: 16px; }
 .big { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 16px; border-radius: 12px; }
