@@ -6,7 +6,10 @@
   "lon": 132.722417,
   "seaFacing": 340,
   "tideStation": { "id": "Q9", "name": "呉", "note": "釣り場から約16km", "datum": -1.921 },
-  "model": true,
+  "model": {
+    "target": [0, 3, 6], "camera": [-47, 22, 40], "flag": [5, 0],
+    "homes": { "mebaru": [-20, -4], "kasago": [2, 13], "chinu": [17, 14], "aji": [-6, 25], "aoriika": [-15, 10], "kisu": [11, 26], "karei": [-25, 20] }
+  },
   "summary": "島の北側にある小さな港。湾の東側から西へ延びる波止の先端近くで、潮の流れは緩やかです。",
   "species": ["aji", "mebaru", "aoriika", "karei", "kisu", "chinu", "kasago"],
   "speciesNotes": {

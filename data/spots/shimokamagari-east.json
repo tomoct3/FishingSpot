@@ -5,7 +5,11 @@
   "lat": 34.18011,
   "lon": 132.67861,
   "seaFacing": 110,
-  "tideStation": { "id": "Q9", "name": "呉", "note": "釣り場から約13km" },
+  "tideStation": { "id": "Q9", "name": "呉", "note": "釣り場から約13km", "datum": -1.921 },
+  "model": {
+    "target": [13, 6, 4], "camera": [30, 16, 50], "flag": [-3, -5],
+    "homes": { "mebaru": [7, 12], "kasago": [18, -3], "ako": [15, 9], "chinu": [27, -2], "aoriika": [20, 14], "kouika": [18, 25], "aji": [32, 20], "kisu": [27, 28], "tachiuo": [30, 8] }
+  },
   "summary": "海沿いの道路から少し張り出した護岸。縁に消波ブロックが並び、東側に海が開けています。",
   "species": ["aoriika", "kouika", "mebaru", "kasago", "ako", "kisu", "chinu", "aji", "tachiuo"],
   "speciesNotes": {

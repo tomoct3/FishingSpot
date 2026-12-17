@@ -34,6 +34,16 @@ TADO = {
     'pontoon': [(271, 712, 62, 34, -20), (258, 752, 14, 44, -20)],
     'boats': [(104, 709), (117, 713), (131, 714), (146, 717), (157, 716), (169, 714)],
     'angler': P(386, 405),
+    'rubble': True,
+}
+SHIMO = {
+    'id': 'shimokamagari-east', 'lat': 34.18011, 'lon': 132.67861,
+    # 消波ブロックの帯。(陸側の縁, 海側の縁) を北から南へ
+    'blocks': [((409, 308), (431, 303)), ((406, 345), (423, 342)), ((410, 383), (426, 386)), ((399, 411), (412, 417))],
+    'houses': [(126, 274, 52, 38, -35, 'grey'), (212, 126, 52, 32, -25, 'grey'), (307, 102, 30, 26, 5, 'dark'), (438, 104, 46, 24, -22, 'dark'),
+               (309, 487, 20, 44, -25, 'dark'), (188, 36, 50, 16, 12, 'dark'), (85, 73, 26, 24, 15, 'dark'), (28, 712, 20, 16, 0, 'grey'), (455, 12, 34, 22, -35, 'dark')],
+    'angler': P(401, 396),
+    'thin': True,  # 裏山が広いので、遠くの木を間引いて軽くする
 }
 
 # ---------- 地理院タイル ----------
@@ -153,9 +163,14 @@ def build_spot(s):
     X, Y = np.meshgrid(axis, axis)
     H = heights(dem(X, Y))
     # 波止は地形データだと角がギザギザになるので取り除き、写真の輪郭で作り直す
-    H[inside(s['pier']['poly'], X, Y, 2) & (X < P(520, 0)[0])] = np.nan
+    if 'pier' in s:
+        H[inside(s['pier']['poly'], X, Y, 2) & (X < P(520, 0)[0])] = np.nan
     land = ~np.isnan(H)
     Z = np.where(land, H, -4)
+    # 消波ブロックは標高データでは斜面に見えるので、その分だけ地面を下げて、上にブロックを積む
+    edge = s.get('blocks', [])
+    for (a0, b0), (a1, b1) in zip(edge, edge[1:]):
+        Z = np.where(inside([P(*a0), P(*a1), P(*b1), P(*b0)], X, Y, .3), Z - 2.2, Z)
     col = sum(lin(photo(np.clip(X + dx, -R, R), np.clip(Y + dy, -R, R))) for dx in (-.5, 0, .5) for dy in (-.5, 0, .5)) / 9
     col = np.clip(col * 1.5, 0, 1)
     sand = lin((150, 138, 112))
@@ -173,19 +188,32 @@ def build_spot(s):
 
     things = Part()
     concrete, shade = tuple(lin((205, 200, 188))), tuple(lin((140, 136, 126)))
-    for key in ('pier', 'breakwater'):
+    for key in (k for k in ('pier', 'breakwater') if k in s):
         poly = s[key]['poly']
         if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) < 0:
             poly = poly[::-1]
         things.prism(poly, -4, s[key]['top'], concrete, shade)
     # 波止のまわりの敷石。写真で黒く見える範囲に散らした(高さは推定)
-    for _ in range(75):
+    for _ in range(75 if s.get('rubble') else 0):
         t = random.random()
         side = random.choice((1, 1, -1))
         x, y = P(372 + t * 120, 398 - t * 12 if side > 0 else 411 - t * 9)
         g = random.uniform(.55, .85)
         things.ball((x + random.uniform(-1, 1), y + side * random.uniform(.3, 3), random.uniform(-2.1, -1.0)),
                     (random.uniform(.6, 1.2), random.uniform(.6, 1.2), random.uniform(.5, .8)), tuple(lin((128, 122, 110)) * g), 1, .15)
+    # 消波ブロック。写真の帯の中に、海側ほど低くなるよう積む
+    for (a0, b0), (a1, b1) in zip(edge, edge[1:]):
+        steps = max(1, round(math.dist(P(*a0), P(*a1)) / 2.1))
+        for i in range(steps):
+            for k in range(5):
+                t, u = (i + random.uniform(.1, .9)) / steps, (k + random.uniform(.1, .9)) / 5
+                q0, q1 = Vector(P(*a0)).lerp(Vector(P(*a1)), t), Vector(P(*b0)).lerp(Vector(P(*b1)), t)
+                c = q0.lerp(q1, u).to_3d()
+                c.z = 2.3 - 3 * u + random.uniform(-.3, .3)
+                turn = Matrix.Rotation(random.uniform(0, 6.3), 3, 'Z') @ Matrix.Rotation(random.uniform(0, 6.3), 3, 'X')
+                tone = tuple(lin((176, 174, 166)) * random.uniform(.75, 1.1))
+                for leg in ((0, 0, 1), (.94, 0, -.33), (-.47, .82, -.33), (-.47, -.82, -.33)):
+                    things.rod(c, c + turn @ Vector(leg) * 1.5, .52, tone, 4, .36)
     roofs = {'grey': (150, 158, 168), 'brown': (120, 84, 70), 'blue': (84, 120, 168), 'dark': (84, 90, 100)}
     at = lambda x, y: float(np.nan_to_num(heights(dem(x, y)), nan=2))
     for px, py, w, d, deg, roof in s['houses']:
@@ -207,6 +235,8 @@ def build_spot(s):
             tx, ty = x + random.uniform(-2.5, 2.5), y + random.uniform(-2.5, 2.5)
             h = at(tx, ty)
             c = np.mean([photo(tx + i, ty + j) for i in (-1, 0, 1) for j in (-1, 0, 1)], axis=0)
+            if s.get('thin') and math.hypot(tx, ty) > 120 and random.random() < .6:
+                continue
             if h < 4 or c[1] < c[2] + 6 or c.sum() > 330:
                 continue
             g = np.clip(lin(c) * 1.9 + lin((38, 62, 30)), 0, 1) * random.uniform(.8, 1.15)
@@ -217,16 +247,17 @@ def build_spot(s):
 
     # 潮位と一緒に上下する物
     afloat = Part()
-    for px, py, w, d, deg in s['pontoon']:
+    for px, py, w, d, deg in s.get('pontoon', []):
         (cx, cy), w, d, a = P(px, py), w * M, d * M, math.radians(deg)
         c = [(cx + x * math.cos(a) - y * math.sin(a), cy + x * math.sin(a) + y * math.cos(a)) for x, y in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))]
         afloat.prism(c, -.8, .7, tuple(lin((176, 118, 100))))
-    for k, (px, py) in enumerate(s['boats']):
+    for k, (px, py) in enumerate(s.get('boats', [])):
         x, y = P(px, py)
         hull = [(-1, -3.2), (1, -3.2), (1.1, 1), (0, 4), (-1.1, 1)]
         afloat.prism([(x + a, y + b) for a, b in hull], -.4, .8, tuple(lin((238, 240, 238))), tuple(lin((70, 120, 170) if k % 2 else (240, 240, 236))))
         afloat.prism([(x + a, y + b) for a, b in ((-.7, -1.6), (.7, -1.6), (.7, .2), (-.7, .2))], .8, 2, tuple(lin((225, 230, 232))))
-    afloat.build('afloat')
+    if afloat.v:
+        afloat.build('afloat')
 
     # 釣り人。原点に北向きで作り、置く場所と向きはオブジェクトの位置で決める
     man = Part()
@@ -241,18 +272,20 @@ def build_spot(s):
         man.rod((sx, 0, 1.36), (sx * .35, .42, 1.12), .07, vest)
     man.rod((0, .3, 1.05), (0, 3.3, 3.1), .035, tuple(lin((40, 40, 44))), 4, .012)
     ob = man.build('angler')
-    ob.location = (*s['angler'], s['pier']['top'])
+    ob.location = (*s['angler'], s['pier']['top'] if 'pier' in s else at(*s['angler']))
     ob.scale = (1.5,) * 3
     return trees
 
 # ---------- 魚 ----------
-def fish(name, depth, width, back, belly, tail, spots=None, stripe=None, spiny=0, eye=.05, fork=.5):
+def fish(name, depth, width, back, belly, tail, spots=None, stripe=None, spiny=0, eye=.05, fork=.5, ribbon=False):
     """長さ1、頭が+X、背が+Z。"""
     p = Part()
     rnd = random.Random(name)
     back, belly, tail = (np.array(lin(c)) for c in (back, belly, tail))
     xs = [.5, .45, .36, .22, .05, -.14, -.28, -.36]
     ws = [.12, .5, .8, 1, .97, .68, .34, .22]
+    if ribbon:  # タチウオのように、尾へ向かって細くなる帯の形
+        xs, ws = [.5, .42, .34, .2, 0, -.25, -.5, -.75], [.1, .55, .9, 1, .95, .75, .4, .04]
     seg = 10
     vs, cs = [], []
     for x, w in zip(xs, ws):
@@ -274,14 +307,20 @@ def fish(name, depth, width, back, belly, tail, spots=None, stripe=None, spiny=0
         p.add(pts, [range(n)], tuple(color))
         p.add(pts, [tuple(reversed(range(n)))], tuple(color))
     d = depth / 2
-    fin([(-.34, 0, d * .2), (-.56, 0, d * 1.1), (-.5 + fork * .08, 0, 0), (-.56, 0, -d * 1.1), (-.34, 0, -d * .2)], tail)
-    if spiny:
+    if ribbon:
+        fin([(.3, 0, d * .9), (.2, 0, d * 1.5), (-.3, 0, d * 1.1), (-.6, 0, d * .25)], tail)
+    else:
+        fin([(-.34, 0, d * .2), (-.56, 0, d * 1.1), (-.5 + fork * .08, 0, 0), (-.56, 0, -d * 1.1), (-.34, 0, -d * .2)], tail)
+    if ribbon:
+        pass
+    elif spiny:
         for i in range(spiny):
             x = .22 - i * .4 / spiny
             fin([(x, 0, d * .85), (x - .03, 0, d * 1.65), (x - .4 / spiny, 0, d * .85)], tail)
     else:
         fin([(.2, 0, d * .9), (.1, 0, d * 1.6), (-.2, 0, d * .65)], tail)
-    fin([(-.04, 0, -d * .9), (-.14, 0, -d * 1.45), (-.24, 0, -d * .5)], tail)
+    if not ribbon:
+        fin([(-.04, 0, -d * .9), (-.14, 0, -d * 1.45), (-.24, 0, -d * .5)], tail)
     for s in (-1, 1):
         fin([(.24, s * width * .46, -d * .1), (.08, s * width * 1.15, -d * .35), (.1, s * width * .48, -d * .45)], tail)
         y = s * width * .36
@@ -307,17 +346,17 @@ def flatfish():
         p.ball((.35, y, .08), (.02, .02, .016), tuple(lin((16, 18, 22))), 1)
     return p.build('karei')
 
-def squid():
+def squid(name, body, dots, finc, wide, ws, fin):
     p = Part()
-    body, dots, finc = (np.array(lin(c)) for c in ((240, 214, 196), (176, 104, 84), (250, 236, 226)))
+    body, dots, finc = (np.array(lin(c)) for c in (body, dots, finc))
     rnd = random.Random(5)
-    xs, ws = [.5, .42, .28, .1, -.06, -.12], [.05, .42, .78, 1, .95, .8]
+    xs = [.5, .42, .28, .1, -.06, -.12]
     seg = 10
-    vs = [(x, math.cos(2 * math.pi * k / seg) * .13 * w, math.sin(2 * math.pi * k / seg) * .11 * w) for x, w in zip(xs, ws) for k in range(seg)]
+    vs = [(x, math.cos(2 * math.pi * k / seg) * wide * w, math.sin(2 * math.pi * k / seg) * .11 * w) for x, w in zip(xs, ws) for k in range(seg)]
     p.add(vs, [(a * seg + k, (a + 1) * seg + k, (a + 1) * seg + (k + 1) % seg, a * seg + (k + 1) % seg) for a in range(len(xs) - 1) for k in range(seg)] + [tuple(range(seg))],
           [tuple(dots if v[2] > .01 and rnd.random() < .4 else body) for v in vs])
-    for s in (-1, 1):  # 胴の全長にわたる丸いひれがアオリイカの特徴
-        e = [(.48, 0), (.38, .13), (.2, .23), (.02, .23), (-.1, .13)]
+    for s in (-1, 1):
+        e = list(zip((.48, .38, .2, .02, -.1), fin))
         pts = [(x, s * y, .01) for x, y in e]
         p.add(pts, [range(5)], tuple(finc)); p.add(pts, [tuple(reversed(range(5)))], tuple(finc))
     p.ball((-.17, 0, 0), (.075, .075, .065), tuple(body), 2)
@@ -330,7 +369,7 @@ def squid():
         b = (-.36, math.cos(t) * .075, math.sin(t) * .06)
         c = (-.46 - .03 * (k % 2), math.cos(t) * .05, math.sin(t) * .045 + .02)
         p.rod(a, b, .016, tuple(body), 4, .012); p.rod(b, c, .012, tuple(dots), 4, .003)
-    return p.build('aoriika')
+    return p.build(name)
 
 def build_fish():
     fish('aji', .25, .13, (92, 128, 120), (236, 240, 236), (214, 190, 96), stripe=(206, 190, 110), eye=.042, fork=1)
@@ -338,8 +377,12 @@ def build_fish():
     fish('kasago', .33, .2, (178, 78, 54), (240, 206, 184), (196, 92, 62), spots=(120, 46, 36), spiny=8, eye=.056, fork=0)
     fish('chinu', .42, .16, (84, 92, 100), (214, 220, 222), (62, 68, 76), stripe=(150, 158, 164), spiny=7, eye=.048, fork=.8)
     fish('kisu', .17, .12, (214, 190, 152), (250, 244, 234), (232, 214, 176), eye=.034, fork=.6)
+    fish('ako', .35, .2, (150, 100, 70), (232, 200, 172), (166, 104, 66), spots=(232, 120, 48), spiny=9, eye=.05, fork=-1)
+    fish('tachiuo', .15, .055, (176, 192, 206), (240, 246, 250), (214, 224, 232), eye=.036, ribbon=True)
     flatfish()
-    squid()
+    # アオリイカは胴の全長にわたる丸いひれ、コウイカは幅広の胴をふちどる細いひれが特徴
+    squid('aoriika', (240, 214, 196), (176, 104, 84), (250, 236, 226), .13, [.05, .42, .78, 1, .95, .8], (0, .13, .23, .23, .13))
+    squid('kouika', (206, 172, 132), (112, 76, 52), (244, 232, 212), .19, [.3, .72, .95, 1, .95, .82], (.04, .18, .235, .235, .19))
 
 # ---------- 書き出し ----------
 def clear():
@@ -356,10 +399,12 @@ def export(name):
 
 os.makedirs(f'{ROOT}/models', exist_ok=True)
 os.makedirs(f'{ROOT}/blender', exist_ok=True)
-clear()
-print('木', build_spot(TADO))
-export(TADO['id'])
-bpy.ops.wm.save_as_mainfile(filepath=f"{ROOT}/blender/{TADO['id']}.blend")
+for spot in (TADO, SHIMO):
+    random.seed(7)
+    clear()
+    print('木', build_spot(spot))
+    export(spot['id'])
+    bpy.ops.wm.save_as_mainfile(filepath=f"{ROOT}/blender/{spot['id']}.blend")
 clear()
 build_fish()
 export('fish')

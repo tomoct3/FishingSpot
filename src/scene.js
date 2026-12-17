@@ -1,7 +1,7 @@
 // 釣り場の3D表示。ボタンを押した時だけ読み込む。地形と魚の形は scripts/build-3d.py(Blender)で作り、ここでは動かす。
 // 座標は x=東、y=標高(m)、z=南。原点は釣り場。
 import {
-  BackSide, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, GLTFLoader, Group, HemisphereLight,
+  BackSide, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, Fog, GLTFLoader, Group, HemisphereLight,
   IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D,
   OrbitControls, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, SphereGeometry, Vector2, Vector3, WebGLRenderer,
 } from '../vendor/three.js';
@@ -38,9 +38,8 @@ const SKY = [
 
 const cloudiness = (code) => (code >= 45 ? 1 : [0, 0.2, 0.5, 0.95][code] ?? 0.6);
 
-// 魚の居場所(波止の先端からの位置)と、見せる大きさ(m)。実際の居場所ではなく、見やすさで決めている
-const HOMES = { mebaru: [-20, -4, 6], kasago: [2, 13, 6.4], chinu: [17, 14, 7.6], aji: [-6, 25, 5.4], aoriika: [-15, 10, 6.6], kisu: [11, 26, 5.4], karei: [-25, 20, 6.4] };
-const SPARE = [[-19, -3], [1, 13], [15, 13], [-9, 23], [-15, 11], [8, 24], [-25, 20]];
+// 魚を見せる大きさ(m)。実物よりずっと大きい。居場所は釣り場のデータの model.homes にあり、どちらも見やすさで決めている
+const SIZES = { mebaru: 6, kasago: 6.4, chinu: 7.6, aji: 5.4, aoriika: 6.6, kouika: 6.4, kisu: 5.4, karei: 6.4, ako: 7.4, tachiuo: 8 };
 
 const WAVES = [[34, 0.5, 0], [19, 0.3, 0.6], [12, 0.2, -0.8]]; // 波長(m)、割合、向きのずれ
 const waveGLSL = WAVES.map(([len, part], i) => `h += ${part.toFixed(2)} * sin(dot(p, uWave[${i}]) * ${(2 * Math.PI / len).toFixed(4)} - uTime * ${Math.sqrt(9.8 * 2 * Math.PI / len).toFixed(4)});`).join('\n');
@@ -110,6 +109,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   const scene = new Scene();
+  scene.fog = new Fog(0xffffff, 130, 520); // 地形データの端を遠くのかすみに溶け込ませる
   const camera = new PerspectiveCamera(48, 1, 1, 2200);
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 230, maxPolarAngle: 86 * RAD, enablePan: false });
@@ -128,7 +128,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
 
   // 風: 吹き流しの旗と、海の上を流れる線
   const pole = new Group();
-  pole.position.set(home.x + 5, home.y, home.z);
+  pole.position.set(home.x + spot.model.flag[0], home.y, home.z + spot.model.flag[1]);
   const mast = new Mesh(new SphereGeometry(1, 6, 4), new MeshLambertMaterial({ color: '#dfe3e2' }));
   mast.scale.set(0.07, 3.4, 0.07); mast.position.y = 3.2;
   const flagGeo = new PlaneGeometry(3.4, 1.1, 10, 1).translate(1.7, 0, 0);
@@ -170,7 +170,8 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   // 魚。1種類につき3匹まで用意し、見込みに合わせて動かす
   const shoals = spot.species.map((id, i) => {
     const model = fishes.scene.getObjectByName(id);
-    const [x, z, size = 6] = HOMES[id] ?? SPARE[i % SPARE.length];
+    const [x, z] = spot.model.homes[id];
+    const size = SIZES[id];
     const label = document.createElement('span');
     label.className = 'fish-label';
     labels.append(label);
@@ -229,6 +230,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   }, 0) * now.amp + now.tide;
 
   const sunDir = new Vector3();
+  const moonAz = Math.atan2(spot.model.camera[0], -spot.model.camera[2]) / RAD + 60;
   const tmp = new Color();
   function paintSky(t) {
     const base = Date.parse(`${hours[Math.floor(at)].key}:00+09:00`) + (at % 1) * 36e5;
@@ -238,8 +240,8 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     const [a, b] = [SKY[i - 1], SKY[i]];
     const f = clamp((alt - a.a) / (b.a - a.a));
     const night = alt < -3;
-    // 夜は月明かりの代わりに、北西の高い所から弱い光を当てる(月の位置は再現していない)
-    const [la, lz] = night ? [42, 320] : [Math.max(alt, 4), az];
+    // 夜は月明かりの代わりに、見る側の斜め上から弱い光を当てる(月の位置は再現していない)
+    const [la, lz] = night ? [42, moonAz] : [Math.max(alt, 4), az];
     sunDir.set(Math.sin(lz * RAD) * Math.cos(la * RAD), Math.sin(la * RAD), -Math.cos(lz * RAD) * Math.cos(la * RAD));
     const bright = mix(a.amb, b.amb, f) / 1.9;
     const grey = now.cloud * 0.75;
@@ -247,6 +249,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     const u = sky.material.uniforms;
     u.uTop.value.lerpColors(a.top, b.top, f).lerp(overcast, grey);
     u.uLow.value.lerpColors(a.low, b.low, f).lerp(tmp.copy(overcast).multiplyScalar(1.35), grey);
+    scene.fog.color.copy(u.uLow.value);
     u.uLight.value.lerpColors(a.light, b.light, f);
     u.uSun.value.copy(sunDir);
     u.uStars.value = smooth(-4, -12, alt) * (1 - now.cloud);
@@ -390,8 +393,9 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   resize();
   // 縦長の画面では横が狭くなるので、少し離れて見る
   const far = camera.aspect < 0.6 ? 1.4 : camera.aspect < 0.9 ? 1.2 : 1;
-  controls.target.set(0, 3, 6);
-  camera.position.set(-47 * far, 25 * far, 46 * far);
+  const [cx, cy, cz] = spot.model.camera; // 見る先からの距離
+  controls.target.set(...spot.model.target);
+  camera.position.set(cx * far, cy * far, cz * far).add(controls.target);
   setTime(0, true);
 
   let last = null;
