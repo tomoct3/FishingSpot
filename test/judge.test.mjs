@@ -6,7 +6,7 @@ import { judge, dangers, compass, outlook } from '../src/judge.js';
 import { stampedIndex } from '../scripts/stamp.mjs';
 import { parseBackup, summarize } from '../src/store.js';
 import { FIT, lureTips, termsIn } from '../src/lure.js';
-import { lightAt, tideFlow, tideName } from '../src/conditions.js';
+import { lightAt, tideFlow, tideName, weatherIcon, weatherName } from '../src/conditions.js';
 
 const load = async (p) => JSON.parse(await readFile(new URL(`../data/${p}`, import.meta.url)));
 const species = await load('species.json');
@@ -84,6 +84,14 @@ test('3Dの目盛り: 24時間先まで、重ならない間隔で並び、日�
     assert.deepEqual([marks[0], marks.at(-1)[0]], [[0, `${start}時`], 24]);
     assert.ok(marks.every(([at], i) => !i || at - marks[i - 1][0] >= 4), String(start));
     assert.equal(marks.filter(([, text]) => text.startsWith('翌')).length, 1);
+  }
+});
+test('天気アイコン: 予報の番号ごとに、天気の名前と食い違わない絵になる', () => {
+  const part = { 快晴: 'sun', 晴れ: 'sun', 晴れ時々曇り: 'sun', 曇り: 'cloud', 霧: 'fog', 霧雨: 'rain', 雨: 'rain', 雪: 'snow', にわか雨: 'rain', にわか雪: 'snow', 雷雨: 'bolt' };
+  for (const code of [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]) {
+    const name = weatherName(code);
+    assert.ok(weatherIcon(code, false).includes(`class="${part[name]}"`), `${code} ${name}`);
+    assert.equal(weatherIcon(code, true).includes('class="moon"'), code <= 2);
   }
 });
 test('釣果のまとめ: 釣れなかった記録も数え、条件は釣れた記録だけから出す', () => {

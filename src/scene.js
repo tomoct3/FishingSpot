@@ -98,7 +98,8 @@ function makeSky() {
         vec3 c = mix(uLow, uTop, pow(clamp(d.y * 1.6, 0., 1.), .6));
         float s = max(dot(d, uSun), 0.);
         c += uLight * (smoothstep(.9988, .9993, s) + pow(s, 60.) * .22) * uDisc;
-        vec3 g = floor(d * 90.); c += step(.9965, hash(g)) * smoothstep(.5, .1, length(fract(d * 90.) - .5)) * uStars * step(.05, d.y);
+        vec3 q = d * 300., g = floor(q); float lit = hash(g);
+        c += step(.982, lit) * smoothstep(.5, .15, length(q - g - .5)) * (.35 + .65 * fract(lit * 7919.)) * uStars * smoothstep(.03, .12, d.y);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
       }`,

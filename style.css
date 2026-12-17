@@ -3,12 +3,14 @@
   --bg: #f3f6f5; --panel: #ffffff; --ink: #10272c; --sub: #51666a; --line: #d3dddc;
   --t1: #b9d6d5; --t2: #5fa3a5; --t3: #0d5c66; --danger: #b3202c; --on: #ffffff;
   --night: #e3eaeb; --tide: #0d5c66; --tide-fill: #d6e6e6; --band: #cfe2e2;
+  --sun: #d98200; --moon: #6b74a8; --cloud: #8a9a9e; --rain: #1f78c8;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0c1a1d; --panel: #13262a; --ink: #e6efee; --sub: #9db1b3; --line: #294045;
     --t1: #24494e; --t2: #3f8f94; --t3: #8fdad8; --danger: #ff8b8b; --on: #0c1a1d;
     --night: #0f2024; --tide: #7cc9c9; --tide-fill: #1b3a3f; --band: #1f4147;
+    --sun: #ffc04d; --moon: #d5d9f5; --cloud: #8fa3a8; --rain: #6db8f5;
   }
 }
 * { box-sizing: border-box; }
@@ -203,6 +205,15 @@ main > .verdict { display: grid; gap: 20px; margin-top: 16px; }
 .cols button > * { position: relative; }
 .cols .past > * { opacity: .55; }
 .cols .mark { font-size: 1.15rem; }
+.wx { display: block; width: 26px; height: 26px; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.wx .sun { fill: var(--sun); }
+.wx .ray { stroke: var(--sun); }
+.wx .moon { fill: var(--moon); }
+.wx .cloud { fill: var(--cloud); stroke: var(--panel); stroke-width: 1; }
+.wx .fog { stroke: var(--cloud); }
+.wx .rain { stroke: var(--rain); }
+.wx .snow { stroke: var(--rain); stroke-width: 3; }
+.wx .bolt { fill: var(--sun); stroke: var(--panel); stroke-width: 1; }
 .wind { font-size: .8rem; color: var(--sub); }
 .hour { font-weight: 700; font-size: .85rem; }
 .hour i { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-style: normal; font-size: .7rem; line-height: 1.2; white-space: nowrap; }

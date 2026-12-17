@@ -2,7 +2,7 @@ import './update.js';
 import { judge, LEVELS, compass, outlook } from './judge.js';
 import { FIT, lureTips, termsIn } from './lure.js';
 import { bindLog, caughtMonths, fillConditions, initLog, refreshLog, showLog, spotCatches } from './log.js';
-import { buildHours, fetchForecasts, minuteNow, nowKey, tideName, weatherName } from './conditions.js';
+import { buildHours, fetchForecasts, minuteNow, nowKey, tideName, weatherIcon, weatherName } from './conditions.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html が app.js に付けた番号を、データの読み込みにも付ける(scripts/stamp.mjs)
@@ -130,9 +130,9 @@ function renderTimeline() {
   const now = nowKey();
   $('chart').innerHTML = `${svg}<div class="cols">${hours.map((h) => {
     const b = badge(rate(h));
-    const text = `${h.hour}時 ${b.label} 風速${h.wind.toFixed(0)}m${h.tide == null ? '' : ` 潮位${h.tide}cm`}`;
+    const text = `${h.hour}時 ${b.label} ${weatherName(h.weatherCode)} 風速${h.wind.toFixed(0)}m${h.tide == null ? '' : ` 潮位${h.tide}cm`}`;
     return `<button type="button" data-key="${h.key}" class="${h.light}${h.key < now ? ' past' : ''}" aria-pressed="${h.key === hour.key}" aria-label="${text}" title="${text}">
-      <span class="mark ${b.cls}">${b.mark}</span><span class="wind">${h.wind.toFixed(0)}</span><span class="hour">${h.hour}${h.key === now ? '<i>いま</i>' : ''}</span></button>`;
+      <span class="mark ${b.cls}">${b.mark}</span>${weatherIcon(h.weatherCode, !h.sunUp)}<span class="wind">${h.wind.toFixed(0)}</span><span class="hour">${h.hour}${h.key === now ? '<i>いま</i>' : ''}</span></button>`;
   }).join('')}</div>`;
 }
 

@@ -92,6 +92,7 @@ export function buildHours({ weather, marine }, tides) {
       hour: Number(key.slice(11, 13)),
       month: Number(key.slice(5, 7)),
       light: lightAt(key, weather.daily.sunrise[d], weather.daily.sunset[d]),
+      sunUp: key >= weather.daily.sunrise[d] && key < weather.daily.sunset[d],
       temp: h.temperature_2m[i],
       humidity: h.relative_humidity_2m[i],
       rain: h.precipitation[i] ?? 0,
@@ -106,6 +107,26 @@ export function buildHours({ weather, marine }, tides) {
       flow: flow == null ? null : Math.abs(flow),
     }];
   });
+}
+
+// 天気アイコンの部品。色は style.css の .wx で付ける
+const CLOUD = '<path class="cloud" d="M7 18.5a4 4 0 0 1-.4-8 5.6 5.6 0 0 1 10.7-1.1A4.6 4.6 0 0 1 17.2 18.5z"/>';
+const HIGH = `<g transform="translate(0 -3.5)">${CLOUD}</g>`;
+const SUN = '<circle class="sun" cx="12" cy="12" r="4.6"/><path class="ray" d="M12 1.8v3M12 19.2v3M1.8 12h3M19.2 12h3M4.8 4.8l2.1 2.1M17.1 17.1l2.1 2.1M4.8 19.2l2.1-2.1M17.1 6.9l2.1-2.1"/>';
+const MOON = '<path class="moon" d="M19.8 14.6A8.4 8.4 0 0 1 9.4 4.2a8.4 8.4 0 1 0 10.4 10.4z"/>';
+const behind = (body) => `<g transform="translate(8.5 -.5) scale(.62)">${body}</g><g transform="translate(-.5 3.6) scale(.9)">${CLOUD}</g>`;
+
+/** 天気のアイコン。晴れ間がある時は、夜なら月にする。 */
+export function weatherIcon(code, night) {
+  const clear = night ? MOON : SUN;
+  const body = code <= 1 ? clear
+    : code === 2 ? behind(clear)
+    : code === 3 ? CLOUD
+    : code <= 48 ? '<path class="fog" d="M4 7h16M2.5 12h16M6 17h15"/>'
+    : code <= 67 || (code >= 80 && code <= 82) ? `${HIGH}<path class="rain" d="M8 18l-1.3 3.6M12.6 18l-1.3 3.6M17.2 18l-1.3 3.6"/>`
+    : code <= 86 ? `${HIGH}<path class="snow" d="M7 19.6h.01M12 21.6h.01M17 19.6h.01"/>`
+    : `${HIGH}<path class="bolt" d="M13.4 12.5l-4.6 5.9h3l-1.2 4.4 5-6.2h-3.1z"/>`;
+  return `<svg class="wx" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }
 
 export function weatherName(code) {
