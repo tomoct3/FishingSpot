@@ -52,12 +52,22 @@ function makeSea() {
   }
   const mat = new ShaderMaterial({
     transparent: true,
-    uniforms: { uTime: { value: 0 }, uAmp: { value: 0.2 }, uWave: { value: WAVES.map(() => new Vector2(1, 0)) }, uSea: { value: new Color() }, uLow: { value: new Color() }, uLight: { value: new Color() }, uSun: { value: new Vector3(0, 1, 0) }, uChop: { value: 0 }, uBright: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uAmp: { value: 0.2 }, uWave: { value: WAVES.map(() => new Vector2(1, 0)) }, uSea: { value: new Color() }, uLow: { value: new Color() }, uLight: { value: new Color() }, uSun: { value: new Vector3(0, 1, 0) }, uChop: { value: 0 }, uBright: { value: 1 }, uDay: { value: 1 } },
     vertexShader: `uniform float uTime, uAmp; uniform vec2 uWave[3]; varying vec3 vPos; varying float vH;
       void main() { vec2 p = position.xz; float h = 0.; ${waveGLSL}
         h *= 1. - smoothstep(150., 420., length(p)); vH = h; vPos = vec3(p.x, position.y + h * uAmp, p.y);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vPos, 1.); }`,
-    fragmentShader: `uniform vec3 uSea, uLow, uLight, uSun; uniform float uChop, uBright, uAmp; varying vec3 vPos; varying float vH;
+    fragmentShader: `uniform vec3 uSea, uLow, uLight, uSun; uniform vec2 uWave[3]; uniform float uTime, uChop, uBright, uDay, uAmp; varying vec3 vPos; varying float vH;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
+      // 白波: 波の高い所にだけ出る、風を横切る向きの細い筋。遠くでは線がちらつかないよう幅を広げて薄くする
+      float foam() {
+        vec2 p = vec2(dot(vPos.xz, uWave[0]) - uTime * 1.5, dot(vPos.xz, vec2(-uWave[0].y, uWave[0].x)));
+        float n = noise(p * vec2(.55, .13)) + .25 * noise(p * vec2(1.3, .5));
+        float w = max(.035, fwidth(n));
+        return (1. - smoothstep(w * .5, w * 1.5, abs(n - .62))) * min(1., .05 / w) * smoothstep(.3, .65, noise(p * vec2(.12, .3) + 40.)) * smoothstep(.35, .7, vH);
+      }
       void main() {
         vec3 n = normalize(cross(dFdx(vPos), dFdy(vPos))); if (n.y < 0.) n = -n;
         n = normalize(vec3(n.x * 1.8, n.y, n.z * 1.8));
@@ -66,7 +76,7 @@ function makeSea() {
         float glint = pow(max(dot(reflect(-uSun, n), eye), 0.), 60.);
         vec3 c = uSea * (.72 + .5 * max(dot(n, uSun), 0.)) + uSea * vH * .22;
         c = mix(c, uLow, clamp(fresnel * .5, 0., .55)) + uLight * glint * .55 * uBright;
-        c = mix(c, vec3(.93, .97, .98) * (.35 + .65 * uBright), smoothstep(.62, .85, vH) * uChop);
+        c = mix(c, vec3(.93, .97, .98) * mix(.4, 1., uDay), foam() * uChop);
         c = mix(c, uLow, smoothstep(130., 520., length(vPos.xz)));
         gl_FragColor = vec4(c, mix(.84, 1., smoothstep(60., 160., length(vPos.xz))));
         #include <colorspace_fragment>
@@ -260,6 +270,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     w.uLight.value.copy(u.uLight.value);
     w.uSun.value.copy(sunDir);
     w.uBright.value = bright * (1 - now.cloud * 0.7);
+    w.uDay.value = smooth(-8, 8, alt);
     w.uChop.value = smooth(4, 9, now.wind);
     w.uAmp.value = now.amp;
     w.uTime.value = t;
