@@ -290,6 +290,9 @@ function route() {
   const spot = state.spots.find((s) => s.id === id);
   $('list-view').hidden = Boolean(spot);
   $('spot-view').hidden = !spot;
+  const listLink = document.querySelector('.bar-links a');
+  if (spot) listLink.removeAttribute('aria-current');
+  else listLink.setAttribute('aria-current', 'page');
   document.title = spot ? `${spot.name} | FishingSpot` : 'FishingSpot';
   if (!spot) { state.spot = null; renderList(); return; }
 
@@ -306,9 +309,18 @@ function route() {
 }
 
 document.addEventListener('click', (e) => {
+  // 一覧へ移る時は先頭から見せる(「戻る」の時はブラウザが元の位置に戻す)
+  if (e.target.closest('a[href="#/"]')) { window.scrollTo(0, 0); return; }
   const el = e.target.closest('button');
   if (!el) return;
-  const { species, date, key, listDate, filter } = el.dataset;
+  const { species, date, key, listDate, filter, top } = el.dataset;
+  if (top !== undefined) {
+    const title = document.querySelector(state.spot ? '#spot-view h1' : '#list-view h1');
+    window.scrollTo(0, 0);
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    return;
+  }
   if (listDate || filter) {
     const left = $('list-days').scrollLeft;
     if (listDate) state.listDate = listDate;
