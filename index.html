@@ -10,8 +10,8 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=95e7a6d97f">
-  <script type="importmap">{"imports":{"./src/conditions.js":"./src/conditions.js?v=95e7a6d97f","./src/judge.js":"./src/judge.js?v=95e7a6d97f","./src/log.js":"./src/log.js?v=95e7a6d97f","./src/lure.js":"./src/lure.js?v=95e7a6d97f","./src/scene.js":"./src/scene.js?v=95e7a6d97f","./src/store.js":"./src/store.js?v=95e7a6d97f","./src/update.js":"./src/update.js?v=95e7a6d97f","./src/view3d.js":"./src/view3d.js?v=95e7a6d97f","./vendor/three.js":"./vendor/three.js?v=95e7a6d97f"}}</script>
+  <link rel="stylesheet" href="style.css?v=dafe5ddeab">
+  <script type="importmap">{"imports":{"./src/conditions.js":"./src/conditions.js?v=dafe5ddeab","./src/judge.js":"./src/judge.js?v=dafe5ddeab","./src/log.js":"./src/log.js?v=dafe5ddeab","./src/lure.js":"./src/lure.js?v=dafe5ddeab","./src/scene.js":"./src/scene.js?v=dafe5ddeab","./src/store.js":"./src/store.js?v=dafe5ddeab","./src/update.js":"./src/update.js?v=dafe5ddeab","./src/view3d.js":"./src/view3d.js?v=dafe5ddeab","./vendor/three.js":"./vendor/three.js?v=dafe5ddeab"}}</script>
 </head>
 <body>
   <div id="list-view">
@@ -65,7 +65,7 @@
     <div class="v3-bottom">
       <div id="v3-fish" class="v3-fish"></div>
       <div class="v3-time"><button type="button" class="button" data-v3="play" aria-pressed="false">時間を進める</button>
-        <input type="range" id="v3-range" min="0" step="0.05" aria-label="時刻"></div>
+        <div class="v3-clock"><input type="range" id="v3-range" min="0" step="0.05" aria-label="時刻"><div id="v3-scale" class="v3-scale" aria-hidden="true"></div></div></div>
       <p class="v3-note"><span id="v3-load"></span>◎は跳ね、○は顔を出し、△は水面の下にいます。魚の大きさ・居場所と海の中は演出です。地形: <a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>を加工</p>
     </div>
   </dialog>
@@ -77,6 +77,6 @@
       <a href="#/log" data-view="log">釣果</a>
     </nav>
   </footer>
-  <script type="module" src="src/app.js?v=95e7a6d97f"></script>
+  <script type="module" src="src/app.js?v=dafe5ddeab"></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 // 3D表示の画面(時刻のつまみ、魚の一覧、閉じる)。中身の描画は scene.js。
+import { minuteNow } from './conditions.js';
 import { LEVELS } from './judge.js';
 import { startScene, summary } from './scene.js';
 
@@ -29,6 +30,7 @@ export async function openView({ spot, names, hours, start, rate, title, version
   const setPlaying = (on) => { playing = on; play.textContent = on ? '止める' : '時間を進める'; play.setAttribute('aria-pressed', on); };
   const show = (at, jump) => {
     range.value = at;
+    range.setAttribute('aria-valuetext', `${hours[Math.floor(at)].hour}時`);
     scene.setTime(at, jump);
     const h = hours[Math.floor(at)];
     $('v3-time').textContent = `${title} ${h.hour}:${String(Math.floor((at % 1) * 60)).padStart(2, '0')}`;
@@ -45,6 +47,12 @@ export async function openView({ spot, names, hours, start, rate, title, version
   on(play, 'click', () => setPlaying(!playing));
   on(range, 'input', () => { setPlaying(false); if (scene) show(Number(range.value)); });
   range.max = hours.length - 1;
+  // 目盛りは6時間ごとと最後の時刻。今日なら現在の時刻に「いま」の印も付ける
+  const [today, clock] = minuteNow().split('T');
+  const [hh, mm] = clock.split(':').map(Number);
+  const nowAt = hours[0].date === today ? hours.findIndex((h) => h.hour === hh) + mm / 60 : -1;
+  const mark = (at, text, name = '') => `<span class="${name}" style="--at:${Math.min(1, at / (hours.length - 1))}">${text}</span>`;
+  $('v3-scale').innerHTML = hours.map((h, i) => (h.hour % 6 === 0 || i === hours.length - 1 ? mark(i, `${h.hour}時`) : '')).join('') + (nowAt >= 0 ? mark(nowAt, 'いま', 'now') : '');
   // この日に出る警告を全部重ねて置き、今の時刻のものだけ見せる。枠の高さは一番長い警告に合い、時刻を変えても動かない
   const warnings = new Set(hours.map((h) => rate(spot.species[0], h).dangers).filter((d) => d.length).map(warning));
   $('v3-danger').innerHTML = [...(warnings.size ? warnings : ['中止を推奨'])].map((s) => `<span>${s}</span>`).join('');
