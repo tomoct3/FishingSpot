@@ -315,10 +315,9 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const { species, date, key, listDate, filter, top } = el.dataset;
   if (top !== undefined) {
-    const title = document.querySelector(state.spot ? '#spot-view h1' : '#list-view h1');
-    window.scrollTo(0, 0);
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
+    // 端末で「視差効果を減らす」を選んでいる人には、動かさずに移す
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
     return;
   }
   if (listDate || filter) {

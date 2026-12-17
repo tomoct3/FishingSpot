@@ -68,7 +68,6 @@ main > section { margin-top: 48px; }
 .species, .days { display: flex; gap: 8px; overflow-x: auto; padding: 4px; margin: 0 -4px; }
 .species, .days { scrollbar-width: none; }
 main > section { scroll-margin-top: 76px; }
-h1:focus { outline: none; }
 .species { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-block: 12px; margin-top: 8px; }
 .species button, .days button { flex: none; min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); white-space: nowrap; }
 .species button { display: flex; align-items: center; gap: 8px; }
@@ -147,10 +146,12 @@ summary { cursor: pointer; padding: 8px 0; text-decoration: underline; text-unde
 #howto p + p { margin-top: 6px; }
 #about ul, #howto ul { padding-left: 1.3em; }
 
-body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
-.bar { position: fixed; inset: auto 0 0; z-index: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+/* 端末側の余白(ホームバーやSafariのアドレス表示)には少しゆとりがあるので、8px詰める */
+:root { --bar-inset: max(0px, env(safe-area-inset-bottom) - 8px); }
+body { padding-bottom: calc(44px + var(--bar-inset)); }
+.bar { position: fixed; inset: auto 0 0; z-index: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: var(--bar-inset); }
 .bar-links { display: flex; max-width: 520px; margin: 0 auto; }
-.bar-links > * { flex: 1; display: grid; place-items: center; min-height: 56px; padding: 0 8px; text-decoration: none; font-weight: 700; }
+.bar-links > * { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 0 8px; text-decoration: none; font-weight: 700; }
 .bar-links [aria-current] { color: var(--sub); font-weight: 400; }
 
 @media (min-width: 760px) {
