@@ -1,7 +1,7 @@
 // 3D表示の画面(時刻のつまみ、魚の一覧、閉じる)。中身の描画は scene.js。
 import { minuteNow } from './conditions.js';
 import { LEVELS } from './judge.js';
-import { startScene, summary } from './scene.js';
+import { startScene, summary, sunAt } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
 let close = null;
@@ -16,6 +16,11 @@ export function scale(hours) {
   const now = minuteNow();
   const nowAt = hours.findIndex((h) => h.key.slice(0, 13) === now.slice(0, 13));
   return marks.map((m) => span(m.i, `${m === next ? '翌' : ''}${m.h.hour}時`)).join('') + (nowAt >= 0 ? span(Math.min(end, nowAt + Number(now.slice(14, 16)) / 60), 'いま', 'now') : '');
+}
+/** 時間を進める速さ(1秒あたりの時間)。日の出・日の入りの前後はゆっくりにする。 */
+export function pace(key, at, spot) {
+  const { alt } = sunAt(Date.parse(`${key}:00+09:00`) + (at % 1) * 36e5, spot.lat, spot.lon);
+  return 0.25 + 0.55 * Math.min(1, Math.max(0, Math.abs(alt) - 4) / 6);
 }
 const warning = (dangers) => `中止を推奨: ${dangers.join('、')}`;
 
@@ -74,7 +79,8 @@ export async function openView({ spot, names, hours, start, rate, dayLabel, vers
   scene.onTick = (dt) => {
     if (!playing) return;
     // 終わりまで進んだ後にもう一度押した時は、最初から
-    const next = (Number(range.value) >= hours.length - 1 ? 0 : Number(range.value)) + dt * 0.8;
+    const at = Number(range.value) >= hours.length - 1 ? 0 : Number(range.value);
+    const next = at + dt * pace(hours[Math.floor(at)].key, at, spot);
     // つまみの刻みで丸められて進まなくなるのを防ぐため、細かい値のまま持つ
     range.step = 'any';
     if (next >= hours.length - 1) { show(hours.length - 1); setPlaying(false); } else show(next);

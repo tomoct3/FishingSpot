@@ -1,3 +1,4 @@
+import { moonAt } from '../src/scene.js';
 import { scale } from '../src/view3d.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -92,6 +93,12 @@ test('天気アイコン: 予報の番号ごとに、天気の名前と食い違
     const name = weatherName(code);
     assert.ok(weatherIcon(code, false).includes(`class="${part[name]}"`), `${code} ${name}`);
     assert.equal(weatherIcon(code, true).includes('class="moon"'), code <= 2);
+  }
+});
+test('3Dの月: 高さと方位が、NASAの位置計算(JPL Horizons)と合う', () => {
+  for (const [time, az, alt] of [['2026-12-18T00:00', 47.9, -38.7], ['2026-12-19T07:00', 100.4, 36.5], ['2026-12-21T21:00', 309, -10.5], ['2026-12-24T11:00', 77.2, 30.5], ['2026-12-27T01:00', 290.7, -2.6], ['2026-12-29T15:00', 97.2, 9.5]]) {
+    const moon = moonAt(Date.parse(`${time}:00Z`), 34.2, 132.6);
+    assert.ok(Math.abs(moon.alt - alt) < 1 && Math.abs(moon.az - az) < 1.2, `${time} ${JSON.stringify(moon)}`);
   }
 });
 test('釣果のまとめ: 釣れなかった記録も数え、条件は釣れた記録だけから出す', () => {

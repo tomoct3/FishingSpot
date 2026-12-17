@@ -21,6 +21,27 @@ export function sunAt(ms, lat, lon) {
   const e = 23.439 * RAD;
   const dec = Math.asin(Math.sin(e) * Math.sin(L));
   const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L));
+  return horizon(d, ra, dec, lat, lon);
+}
+
+/** 月の高さと方位。主な揺れだけを入れた計算で、誤差は1度ほど。 */
+export function moonAt(ms, lat, lon) {
+  const d = ms / 864e5 - 10957.5;
+  const D = (297.85 + 12.19074912 * d) * RAD;
+  const M = (357.529 + 0.98560028 * d) * RAD;
+  const m = (134.963 + 13.06499295 * d) * RAD;
+  const F = (93.272 + 13.22935024 * d) * RAD;
+  const l = (218.316 + 13.17639648 * d + 6.289 * Math.sin(m) + 1.274 * Math.sin(2 * D - m) + 0.658 * Math.sin(2 * D) - 0.186 * Math.sin(M)) * RAD;
+  const b = (5.128 * Math.sin(F) + 0.281 * Math.sin(m + F) + 0.278 * Math.sin(m - F) + 0.173 * Math.sin(2 * D - F)) * RAD;
+  const e = 23.439 * RAD;
+  const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+  const ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+  const { alt, az } = horizon(d, ra, dec, lat, lon);
+  return { alt: alt - 0.95 * Math.cos(alt * RAD), az }; // 月は近いので、地球の中心から見るより低く見える
+}
+
+/** 空の座標(赤経・赤緯)を、その場所から見た高さと方位に直す。 */
+function horizon(d, ra, dec, lat, lon) {
   const ha = (280.46062 + 360.98564737 * d + lon) * RAD - ra;
   const alt = Math.asin(Math.sin(lat * RAD) * Math.sin(dec) + Math.cos(lat * RAD) * Math.cos(dec) * Math.cos(ha));
   const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(lat * RAD) - Math.sin(lat * RAD) * Math.cos(ha));
@@ -52,12 +73,12 @@ function makeSea() {
   }
   const mat = new ShaderMaterial({
     transparent: true,
-    uniforms: { uTime: { value: 0 }, uAmp: { value: 0.2 }, uWave: { value: WAVES.map(() => new Vector2(1, 0)) }, uSea: { value: new Color() }, uLow: { value: new Color() }, uLight: { value: new Color() }, uSun: { value: new Vector3(0, 1, 0) }, uChop: { value: 0 }, uBright: { value: 1 }, uDay: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uAmp: { value: 0.2 }, uWave: { value: WAVES.map(() => new Vector2(1, 0)) }, uSea: { value: new Color() }, uLow: { value: new Color() }, uLight: { value: new Color() }, uSun: { value: new Vector3(0, 1, 0) }, uChop: { value: 0 }, uBright: { value: 1 }, uDay: { value: 1 }, uMoon: { value: new Vector3(0, 1, 0) }, uMoonLit: { value: 0 } },
     vertexShader: `uniform float uTime, uAmp; uniform vec2 uWave[3]; varying vec3 vPos; varying float vH;
       void main() { vec2 p = position.xz; float h = 0.; ${waveGLSL}
         h *= 1. - smoothstep(150., 420., length(p)); vH = h; vPos = vec3(p.x, position.y + h * uAmp, p.y);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(vPos, 1.); }`,
-    fragmentShader: `uniform vec3 uSea, uLow, uLight, uSun; uniform vec2 uWave[3]; uniform float uTime, uChop, uBright, uDay, uAmp; varying vec3 vPos; varying float vH;
+    fragmentShader: `uniform vec3 uSea, uLow, uLight, uSun, uMoon; uniform vec2 uWave[3]; uniform float uMoonLit, uTime, uChop, uBright, uDay, uAmp; varying vec3 vPos; varying float vH;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y); }
@@ -75,7 +96,8 @@ function makeSea() {
         float fresnel = pow(1. - max(dot(n, eye), 0.), 3.);
         float glint = pow(max(dot(reflect(-uSun, n), eye), 0.), 60.);
         vec3 c = uSea * (.72 + .5 * max(dot(n, uSun), 0.)) + uSea * vH * .22;
-        c = mix(c, uLow, clamp(fresnel * .5, 0., .55)) + uLight * glint * .55 * uBright;
+        c = mix(c, uLow, clamp(fresnel * .5, 0., .55)) + uLight * glint * .55 * uBright
+          + vec3(.8, .87, 1.) * pow(max(dot(reflect(-uMoon, n), eye), 0.), 60.) * .6 * uMoonLit;
         c = mix(c, vec3(.93, .97, .98) * mix(.4, 1., uDay), foam() * uChop);
         c = mix(c, uLow, smoothstep(130., 520., length(vPos.xz)));
         gl_FragColor = vec4(c, mix(.84, 1., smoothstep(60., 160., length(vPos.xz))));
@@ -90,16 +112,26 @@ function makeSea() {
 function makeSky() {
   const mat = new ShaderMaterial({
     side: BackSide, depthWrite: false,
-    uniforms: { uTop: { value: new Color() }, uLow: { value: new Color() }, uSun: { value: new Vector3() }, uLight: { value: new Color() }, uStars: { value: 0 }, uDisc: { value: 1 } },
+    uniforms: { uTop: { value: new Color() }, uLow: { value: new Color() }, uSun: { value: new Vector3() }, uLight: { value: new Color() }, uStars: { value: 0 }, uDisc: { value: 1 }, uGlow: { value: 1 }, uMoon: { value: new Vector3(0, -1, 0) }, uMoonLit: { value: 1 } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform vec3 uTop, uLow, uSun, uLight; uniform float uStars, uDisc; varying vec3 vDir;
+    fragmentShader: `uniform vec3 uTop, uLow, uSun, uLight; uniform vec3 uMoon; uniform float uStars, uDisc, uGlow, uMoonLit; varying vec3 vDir;
       float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
       void main() { vec3 d = normalize(vDir);
         vec3 c = mix(uLow, uTop, pow(clamp(d.y * 1.6, 0., 1.), .6));
         float s = max(dot(d, uSun), 0.);
-        c += uLight * (smoothstep(.9988, .9993, s) + pow(s, 60.) * .22) * uDisc;
+        float above = smoothstep(-.004, .004, d.y); // 太陽と月は、水平線より下の部分を隠す
+        c += uLight * (smoothstep(.9988, .9993, s) * above + pow(s, 60.) * .22 * uGlow) * uDisc;
+        // 月。太陽の方向から照らされた球として描くので、満ち欠けと傾きがその日の形になる
+        vec3 side = normalize(cross(vec3(0., 1., 0.), uMoon));
+        vec2 p = vec2(dot(d, side), dot(d, cross(uMoon, side))) / .035;
+        float r = length(p), front = step(0., dot(d, uMoon)) * above, disc = (1. - smoothstep(.94, 1., r)) * front;
+        vec3 n = p.x * side + p.y * cross(uMoon, side) - sqrt(max(0., 1. - r * r)) * uMoon;
+        float shine = smoothstep(-.05, .15, dot(n, uSun));
+        float marks = .2 * (smoothstep(.5, .1, length(p - vec2(-.3, .35))) + smoothstep(.4, .1, length(p - vec2(.3, .3))) + smoothstep(.45, .1, length(p - vec2(-.45, -.2))));
+        c += vec3(.75, .82, 1.) * exp(-max(r - 1., 0.) * 1.1) * .16 * uMoonLit * uStars * front;
+        c = mix(c, vec3(1., .97, .86) * (1. - marks), disc * shine * uDisc * mix(.5, 1., uStars));
         vec3 q = d * 300., g = floor(q); float lit = hash(g);
-        c += step(.982, lit) * smoothstep(.5, .15, length(q - g - .5)) * (.35 + .65 * fract(lit * 7919.)) * uStars * smoothstep(.03, .12, d.y);
+        c += step(.982, lit) * smoothstep(.5, .15, length(q - g - .5)) * (.35 + .65 * fract(lit * 7919.)) * uStars * (1. - disc) * smoothstep(.03, .12, d.y);
         gl_FragColor = vec4(c, 1.);
         #include <colorspace_fragment>
       }`,
@@ -122,14 +154,18 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   const scene = new Scene();
   scene.fog = new Fog(0xffffff, 130, 520); // 地形データの端を遠くのかすみに溶け込ませる
   const camera = new PerspectiveCamera(48, 1, 1, 2200);
-  const controls = new OrbitControls(camera, canvas);
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 230, maxPolarAngle: 86 * RAD, enablePan: false });
+  // 指の操作は rig に受け、camera はそれを写す。水平近くまで下げた後もさらに動かすと、その場で空を見上げる
+  const LOWEST = 86 * RAD;
+  const rig = new PerspectiveCamera(48, 1, 1, 2200);
+  const controls = new OrbitControls(rig, canvas);
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 230, maxPolarAngle: LOWEST + 62 * RAD, enablePan: false });
 
   const sky = makeSky();
   const sea = makeSea();
   const ambient = new HemisphereLight(0xffffff, 0x556655, 1.5);
   const sun = new DirectionalLight(0xffffff, 2);
-  scene.add(sky, sea, ambient, sun, place.scene);
+  const moonlight = new DirectionalLight('#b9ccff', 0);
+  scene.add(sky, sea, ambient, sun, moonlight, place.scene);
   const paint = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   for (const root of [place.scene, fishes.scene]) root.traverse((o) => { if (o.isMesh) o.material = paint; });
   const afloat = place.scene.getObjectByName('afloat');
@@ -241,7 +277,11 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   }, 0) * now.amp + now.tide;
 
   const sunDir = new Vector3();
-  const moonAz = Math.atan2(spot.model.camera[0], -spot.model.camera[2]) / RAD + 60;
+  const moonDir = new Vector3();
+  const aim = (to, alt, az) => to.set(Math.sin(az * RAD) * Math.cos(alt * RAD), Math.sin(alt * RAD), -Math.cos(az * RAD) * Math.cos(alt * RAD));
+  // 太陽と月は実物より大きく描くので、水平線の近くでは少し低く置き、沈みきる時刻を実際に合わせる
+  const seen = (alt) => alt - 1.6 * smooth(12, 0, alt);
+  const fillAz = Math.atan2(spot.model.camera[0], -spot.model.camera[2]) / RAD + 60;
   const tmp = new Color();
   function paintSky(t) {
     const base = Date.parse(`${hours[Math.floor(at)].key}:00+09:00`) + (at % 1) * 36e5;
@@ -250,10 +290,13 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     i = i < 0 ? SKY.length - 1 : Math.max(i, 1);
     const [a, b] = [SKY[i - 1], SKY[i]];
     const f = clamp((alt - a.a) / (b.a - a.a));
+    // 地形を照らす光。日が沈んだ後は、真っ暗にならないよう見る側の斜め上から弱い光を当てる。向きが変わる瞬間は光を絞る
     const night = alt < -3;
-    // 夜は月明かりの代わりに、見る側の斜め上から弱い光を当てる(月の位置は再現していない)
-    const [la, lz] = night ? [42, moonAz] : [Math.max(alt, 4), az];
-    sunDir.set(Math.sin(lz * RAD) * Math.cos(la * RAD), Math.sin(la * RAD), -Math.cos(lz * RAD) * Math.cos(la * RAD));
+    const turn = smooth(0, 1.5, Math.abs(alt + 3));
+    const [la, lz] = night ? [42, fillAz] : [Math.max(alt, 4), az];
+    aim(sunDir, la, lz);
+    const moon = moonAt(base, spot.lat, spot.lon);
+    aim(moonDir, seen(moon.alt), moon.az);
     const bright = mix(a.amb, b.amb, f) / 1.9;
     const grey = now.cloud * 0.75;
     const overcast = new Color().setRGB(0.46, 0.53, 0.58).multiplyScalar(bright * bright);
@@ -262,7 +305,13 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     u.uLow.value.lerpColors(a.low, b.low, f).lerp(tmp.copy(overcast).multiplyScalar(1.35), grey);
     scene.fog.color.copy(u.uLow.value);
     u.uLight.value.lerpColors(a.light, b.light, f);
-    u.uSun.value.copy(sunDir);
+    aim(u.uSun.value, seen(alt), az);
+    u.uGlow.value = smooth(-9, -1, alt);
+    u.uMoon.value.copy(moonDir);
+    // 月明かりの強さ。満月で1、新月で0
+    const lit = (1 - u.uSun.value.dot(moonDir)) / 2;
+    u.uMoonLit.value = lit * smooth(-2.5, 1.5, seen(moon.alt)); // 月のまわりのぼんやりした光
+    const moonshine = lit * smooth(-1, 6, moon.alt) * smooth(-3, -9, alt) * (1 - now.cloud * 0.9);
     u.uStars.value = smooth(-4, -12, alt) * (1 - now.cloud);
     u.uDisc.value = 1 - now.cloud * 0.95;
     const w = sea.material.uniforms;
@@ -270,7 +319,9 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     w.uLow.value.copy(u.uLow.value);
     w.uLight.value.copy(u.uLight.value);
     w.uSun.value.copy(sunDir);
-    w.uBright.value = bright * (1 - now.cloud * 0.7);
+    w.uBright.value = bright * (1 - now.cloud * 0.7) * smooth(-3, 0, alt);
+    w.uMoon.value.copy(moonDir);
+    w.uMoonLit.value = moonshine;
     w.uDay.value = smooth(-8, 8, alt);
     w.uChop.value = smooth(4, 9, now.wind);
     w.uAmp.value = now.amp;
@@ -278,7 +329,9 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     const flash = now.code >= 95 && !calm && Math.sin(t * 1.7) + Math.sin(t * 4.3) > 1.86 ? 4 : 0;
     sun.position.copy(sunDir).multiplyScalar(100);
     sun.color.copy(u.uLight.value);
-    sun.intensity = mix(a.power, b.power, f) * (1 - now.cloud * 0.6) + flash;
+    sun.intensity = mix(a.power, b.power, f) * (1 - now.cloud * 0.6) * turn + flash;
+    moonlight.position.copy(moonDir).multiplyScalar(100);
+    moonlight.intensity = moonshine * 0.9;
     ambient.intensity = mix(a.amb, b.amb, f) * (1 + now.cloud * 0.15) + flash;
     ambient.color.lerpColors(a.low, b.low, f).lerp(tmp.setRGB(1, 1, 1), 0.65);
     clouds.material.color.copy(u.uLow.value).lerp(tmp.setRGB(1, 1, 1), 0.55 * bright).multiplyScalar(mix(1, 0.75, now.cloud));
@@ -407,7 +460,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   const far = camera.aspect < 0.6 ? 1.4 : camera.aspect < 0.9 ? 1.2 : 1;
   const [cx, cy, cz] = spot.model.camera; // 見る先からの距離
   controls.target.set(...spot.model.target);
-  camera.position.set(cx * far, cy * far, cz * far).add(controls.target);
+  rig.position.set(cx * far, cy * far, cz * far).add(controls.target);
   setTime(0, true);
 
   let last = null;
@@ -426,6 +479,12 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     moveAir(clock, dt * (calm ? 0.35 : 1));
     sea.position.y = now.tide;
     controls.update();
+    const over = Math.max(0, controls.getPolarAngle() - LOWEST);
+    camera.position.copy(rig.position);
+    if (over) camera.position.sub(controls.target).setFromSphericalCoords(controls.getDistance(), LOWEST, controls.getAzimuthalAngle()).add(controls.target);
+    camera.lookAt(controls.target);
+    camera.rotateX(over);
+    sky.position.copy(camera.position);
     moveFish(clock, dt);
     if (afloat) { afloat.position.y = now.tide + Math.sin(clock * 1.3) * now.amp * 0.15; }
     renderer.render(scene, camera);
