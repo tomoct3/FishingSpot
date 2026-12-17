@@ -1,6 +1,6 @@
-import { judge, LEVELS, compass } from './judge.js';
+import { judge, LEVELS, compass, outlook } from './judge.js';
 import { FIT, lureTips, termsIn } from './lure.js';
-import { buildHours, fetchForecast, nowKey, tideName, weatherName } from './conditions.js';
+import { buildHours, fetchForecasts, nowKey, tideName, weatherName } from './conditions.js';
 
 const $ = (id) => document.getElementById(id);
 const json = async (path) => {
@@ -17,7 +17,8 @@ const dayLabel = (date) => {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WEEK[d.getUTCDay()]}）`;
 };
 
-const state = { spots: [], spot: null, all: {}, species: null, tides: null, hours: [], key: null };
+// data: 釣り場id → { hours, tides }。loaded になるまでは空
+const state = { spots: [], all: {}, data: {}, loaded: false, missing: [], listDate: null, filter: '', spot: null, species: null, tides: null, hours: [], key: null };
 const rate = (hour, id = state.species) => judge(state.all[id], state.spot.seaFacing, hour);
 const selected = () => state.hours.find((h) => h.key === state.key);
 const evidence = (id) => EVIDENCE[state.spot.speciesNotes?.[id]?.here ? 'here' : state.all[id].evidence];
@@ -41,8 +42,6 @@ function renderSpot() {
     tiles.push(`<img alt="" src="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${z}/${tx}/${ty}.jpg" style="left:calc(50% + ${Math.round((tx - x) * 256)}px);top:calc(50% + ${Math.round((ty - y) * 256)}px)">`);
   }
   $('aerial').innerHTML = `${tiles.join('')}<span class="pin"></span><a class="credit" href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>`;
-  $('spot-select').innerHTML = state.spots.map((s) => `<option value="${s.id}" ${s === spot ? 'selected' : ''}>${s.name}</option>`).join('');
-  $('spot-select').hidden = state.spots.length < 2;
 }
 
 function renderSpecies() {
@@ -54,16 +53,20 @@ function renderSpecies() {
   }).join('');
 }
 
+const remaining = (hours, date) => hours.filter((h) => h.date === date && h.key >= nowKey());
+
 function bestOfDay(date, ok = () => true) {
-  const now = nowKey();
-  const list = state.hours.filter((h) => h.date === date && h.key >= now && ok(h))
-    .map((h) => ({ h, r: rate(h) })).filter(({ r }) => !r.dangers.length && r.level > 0);
-  return list.sort((a, b) => b.r.level - a.r.level || b.r.score - a.r.score)[0];
+  const best = outlook(remaining(state.hours, date).filter(ok), state.all[state.species], state.spot.seaFacing);
+  return best?.r?.level > 0 ? best : null;
 }
 
 function renderVerdict() {
   const hour = selected();
   const sp = state.all[state.species];
+  if (!state.loaded) {
+    $('verdict').innerHTML = '<p class="when">天気と潮を調べています…</p>';
+    return;
+  }
   if (!hour) {
     const season = sp.months[Number(nowKey().slice(5, 7)) - 1];
     $('verdict').innerHTML = `<div><h2>${sp.name}</h2><p class="when">今月の時期: ${SEASON[season]}。天気が取得できないため、見込みは判定していません。</p></div>`;
@@ -197,29 +200,100 @@ function render() {
   renderSpecies(); renderVerdict(); renderTimeline(); renderConditions(); renderCalendar(); renderHowto();
 }
 
-function showSelectedHour() {
-  const el = $('chart').querySelector('[aria-pressed="true"]');
-  if (el) $('scroll').scrollLeft = el.offsetLeft - $('scroll').clientWidth / 2 + el.offsetWidth / 2;
+const shortName = (id) => state.all[id].name.replace(/（.*/, '');
+
+function renderList() {
+  const today = nowKey().slice(0, 10);
+  const dates = [...new Set(Object.values(state.data).flatMap(({ hours }) => hours.map((h) => h.date)))].filter((d) => d >= today);
+  if (!dates.includes(state.listDate)) state.listDate = dates[0] ?? null;
+  const date = state.listDate;
+  const month = Number((date ?? today).slice(5, 7));
+  const listed = Object.keys(state.all).filter((id) => state.spots.some((s) => s.species.includes(id)));
+
+  $('fish-filter').innerHTML = `<option value="">すべて</option>${listed.map((id) => `<option value="${id}" ${id === state.filter ? 'selected' : ''}>${state.all[id].name}</option>`).join('')}`;
+  $('list-days').innerHTML = dates.map((d) => `<button type="button" data-list-date="${d}" aria-pressed="${d === date}">${d === today ? '今日' : dayLabel(d)}<small>${tideName(d)}</small></button>`).join('');
+  $('list-notice').hidden = !state.missing.length;
+  $('list-notice').textContent = missingText();
+
+  // 釣り場×獲物の1マスぶん。天気がない時は見込みを出さず、時期だけを示す
+  const cell = (spot, id) => {
+    const hours = state.data[spot.id]?.hours ?? [];
+    const best = date && outlook(remaining(hours, date), state.all[id], spot.seaFacing);
+    const href = `#/${spot.id}/${id}`;
+    if (!best) {
+      const m = state.all[id].months[month - 1];
+      return { rank: m - 10, href, label: `${month}月は${SEASON[m]}`, html: `<span class="season s${m}"></span>` };
+    }
+    if (best.danger) return { rank: -20, href: `${href}/${remaining(hours, date)[0].key}`, label: '中止を推奨', html: '<span class="mark danger">!</span>', cls: 'danger', mark: '!' };
+    const { mark, label } = LEVELS[best.r.level];
+    const show = best.r.level > 0;
+    return {
+      rank: best.r.level * 100 + best.r.score, href: `${href}/${best.h.key}`, cls: `l${best.r.level}`, mark,
+      label: show ? `${label}、${best.h.hour}時ごろ` : label,
+      detail: show ? `${best.h.hour}時ごろ・風${best.h.wind.toFixed(0)}m・${weatherName(best.h.weatherCode)}` : best.r.reasons.find((x) => x.tone === 'bad')?.text ?? '',
+      html: `<span class="mark l${best.r.level}">${mark}</span>${show ? `<small>${best.h.hour}時</small>` : ''}`,
+    };
+  };
+
+  if (state.filter) {
+    const rows = state.spots.filter((s) => s.species.includes(state.filter))
+      .map((s) => ({ s, c: cell(s, state.filter) })).sort((a, b) => b.c.rank - a.c.rank);
+    $('list').innerHTML = `<ol class="rank">${rows.map(({ s, c }) => `<li><a href="${c.href}">
+      <span class="rank-mark ${c.cls ?? ''}">${c.mark ?? c.html}</span>
+      <span><strong>${s.name}</strong><span class="sub">${s.area}</span><span>${c.mark ? `${c.cls === 'danger' ? c.label : LEVELS[Number(c.cls[1])].label}${c.detail ? `　${c.detail}` : ''}` : c.label}</span></span></a></li>`).join('')}</ol>`;
+  } else {
+    $('list').innerHTML = `<div class="scroll"><table class="matrix"><thead><tr><th scope="col">釣り場</th>${listed.map((id) => `<th scope="col"><button type="button" data-filter="${id}" aria-label="${state.all[id].name}で絞る"><span>${shortName(id)}</span></button></th>`).join('')}</tr></thead>
+      <tbody>${state.spots.map((s) => `<tr><th scope="row"><a href="#/${s.id}">${s.name}</a></th>${listed.map((id) => {
+    if (!s.species.includes(id)) return '<td aria-label="対象外"></td>';
+    const c = cell(s, id);
+    return `<td><a href="${c.href}" aria-label="${s.name} ${state.all[id].name}: ${c.label}" title="${c.label}">${c.html}</a></td>`;
+  }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  }
+  const seasonLegend = `<p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}</p><p class="fine">${month}月に釣れる時期かどうかだけを示しています。</p>`;
+  if (!state.loaded) $('list').innerHTML += '<p class="when">天気と潮を調べています…</p>';
+  else if (!date) $('list').innerHTML += seasonLegend;
+  else $('list').innerHTML += `<p class="legend">${[...LEVELS].reverse().map((l) => `<span><b>${l.mark}</b>${l.label}</span>`).join('')}<span><b class="mark danger">!</b>中止を推奨</span></p>
+    <p class="fine">その日のうちで、いちばん見込みのある時間の記号です。見込みが同じなら明るい時間を優先しています。空欄は、その釣り場の対象に入れていない魚です。</p>`;
 }
 
-async function openSpot(id) {
-  const spot = state.spots.find((s) => s.id === id) ?? state.spots[0];
-  Object.assign(state, { spot, hours: [], tides: null, key: null });
-  if (!spot.species.includes(state.species)) state.species = spot.species[0];
-  renderSpot(); renderAbout(); render();
-  $('verdict').innerHTML = '<p class="when">天気と潮を調べています…</p>';
-  const [forecast, tides] = await Promise.all([
-    fetchForecast(spot),
-    json(`data/tides/${spot.tideStation.id}.json`).catch(() => null),
+const missingText = () => `${state.missing.join('・')}のデータを取得できませんでした。時間をおいて再読み込みしてください。`;
+
+async function loadConditions() {
+  const ids = [...new Set(state.spots.map((s) => s.tideStation.id))];
+  const [forecasts, tides] = await Promise.all([
+    fetchForecasts(state.spots),
+    Promise.all(ids.map((id) => json(`data/tides/${id}.json`).catch(() => null))),
   ]);
-  if (state.spot !== spot) return;
-  state.tides = tides;
-  state.hours = buildHours(forecast, tides);
-  state.key = (state.hours.find((h) => h.key >= nowKey()) ?? state.hours[0])?.key ?? null;
-  const missing = [!forecast.weather && '天気', !forecast.marine && '水温と波', !tides?.days[nowKey().slice(0, 10)] && '潮位'].filter(Boolean);
-  $('notice').hidden = !missing.length;
-  $('notice').textContent = `${missing.join('・')}のデータを取得できませんでした。時間をおいて再読み込みしてください。`;
-  render(); showSelectedHour();
+  const today = nowKey().slice(0, 10);
+  state.spots.forEach((spot, i) => {
+    const tide = tides[ids.indexOf(spot.tideStation.id)];
+    state.data[spot.id] = { tides: tide, hours: buildHours(forecasts[i], tide) };
+  });
+  state.missing = [
+    forecasts.some((f) => !f.weather) && '天気',
+    forecasts.some((f) => !f.marine) && '水温と波',
+    tides.some((t) => !t?.days[today]) && '潮位',
+  ].filter(Boolean);
+  state.loaded = true;
+}
+
+/** URLの # 以降で画面を切り替える。 #/ は一覧、 #/釣り場/魚/日時 は詳細。 */
+function route() {
+  const [, id, species, key] = location.hash.split('/');
+  const spot = state.spots.find((s) => s.id === id);
+  $('list-view').hidden = Boolean(spot);
+  $('spot-view').hidden = !spot;
+  document.title = spot ? `${spot.name} | FishingSpot` : 'FishingSpot';
+  if (!spot) { state.spot = null; renderList(); return; }
+
+  const { hours = [], tides = null } = state.data[spot.id] ?? {};
+  Object.assign(state, { spot, hours, tides });
+  if (spot.species.includes(species)) state.species = species;
+  if (!spot.species.includes(state.species)) [state.species] = spot.species;
+  state.key = (hours.find((h) => h.key === key) ?? hours.find((h) => h.key >= nowKey()) ?? hours[0])?.key ?? null;
+  $('notice').hidden = !state.missing.length;
+  $('notice').textContent = missingText();
+  renderSpot(); renderAbout(); render(); showSelectedHour();
   const chip = $('species').querySelector('[aria-pressed="true"]');
   $('species').scrollLeft = chip.offsetLeft - $('species').clientWidth / 2 + chip.offsetWidth / 2;
 }
@@ -227,7 +301,16 @@ async function openSpot(id) {
 document.addEventListener('click', (e) => {
   const el = e.target.closest('button');
   if (!el) return;
-  const { species, date, key } = el.dataset;
+  const { species, date, key, listDate, filter } = el.dataset;
+  if (listDate || filter) {
+    const left = $('list-days').scrollLeft;
+    if (listDate) state.listDate = listDate;
+    if (filter) state.filter = filter;
+    renderList();
+    $('list-days').scrollLeft = left;
+    (listDate ? $('list-days').querySelector('[aria-pressed="true"]') : $('fish-filter')).focus({ preventScroll: true });
+    return;
+  }
   if (!species && !date && !key) return;
   if (species) state.species = species;
   if (key) state.key = key;
@@ -238,12 +321,15 @@ document.addEventListener('click', (e) => {
   }
   const left = [$('species').scrollLeft, $('days').scrollLeft];
   render();
+  // 共有や再読み込みで同じ画面に戻れるようにする
+  history.replaceState(null, '', `#/${state.spot.id}/${state.species}${state.key ? `/${state.key}` : ''}`);
   [$('species').scrollLeft, $('days').scrollLeft] = left;
   const attr = species ? `[data-species="${species}"]` : date ? `[data-date="${date}"]` : `.cols [data-key="${key}"]`;
   document.querySelector(attr)?.focus({ preventScroll: true });
   if (date || (el.classList.contains('link') && key)) showSelectedHour();
 });
-$('spot-select').addEventListener('change', (e) => openSpot(e.target.value));
+$('fish-filter').addEventListener('change', (e) => { state.filter = e.target.value; renderList(); });
+window.addEventListener('hashchange', () => { route(); if (state.spot) window.scrollTo(0, 0); });
 
 try {
   const ids = await json('data/spots/index.json');
@@ -251,9 +337,13 @@ try {
     Promise.all(ids.map((id) => json(`data/spots/${id}.json`))),
     json('data/species.json'),
   ]);
-  await openSpot(ids[0]);
+  route();
+  await loadConditions();
+  route();
 } catch (err) {
   console.error(err);
-  $('notice').hidden = false;
-  $('notice').textContent = '読み込みに失敗しました。再読み込みしてください。';
+  for (const id of ['notice', 'list-notice']) {
+    $(id).hidden = false;
+    $(id).textContent = '読み込みに失敗しました。再読み込みしてください。';
+  }
 }

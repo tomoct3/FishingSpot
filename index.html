@@ -13,10 +13,22 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="list-view">
+    <header class="list-head">
+      <h1>釣り場と獲物の一覧</h1>
+      <label>獲物 <select id="fish-filter"></select></label>
+    </header>
+    <main>
+      <div id="list-days" class="days" aria-label="日を選ぶ"></div>
+      <p id="list-notice" class="notice" role="status" hidden></p>
+      <div id="list" aria-live="polite"></div>
+    </main>
+  </div>
+  <div id="spot-view" hidden>
   <header class="spot">
     <div class="aerial" id="aerial" role="img" aria-label="釣り場の航空写真"></div>
     <div class="spot-text">
-      <select id="spot-select" aria-label="釣り場を選ぶ" hidden></select>
+      <p><a class="back" href="#/">釣り場と獲物の一覧へ</a></p>
       <h1 id="spot-name">読み込み中</h1>
       <p id="spot-area"></p>
       <p id="spot-summary"></p>
@@ -37,6 +49,7 @@
     <section id="howto"></section>
     <section id="about"></section>
   </main>
+  </div>
   <script type="module" src="src/app.js"></script>
 </body>
 </html>

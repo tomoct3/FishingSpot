@@ -21,6 +21,18 @@ export function dangers(c) {
 }
 
 /**
+ * 渡した時間帯の中で、いちばん見込みのある時間を選ぶ。
+ * 同じ段階なら夜を後回しにする。全部の時間が危険なら { danger: true }、時間がなければ null。
+ */
+export function outlook(hours, species, seaFacing) {
+  if (!hours.length) return null;
+  const safe = hours.map((h) => ({ h, r: judge(species, seaFacing, h) })).filter(({ r }) => !r.dangers.length);
+  if (!safe.length) return { danger: true };
+  const night = ({ h }) => Number(h.light === 'night');
+  return safe.sort((a, b) => b.r.level - a.r.level || night(a) - night(b) || b.r.score - a.r.score)[0];
+}
+
+/**
  * c: { month(1-12), light, weatherCode, wind(m/s), windDir, gust, rain, wave, seaTemp, flow(cm/h) }
  * 波・水温・潮位が取れない時は null。風と天気は必須。
  */

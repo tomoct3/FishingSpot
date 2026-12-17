@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import { judge, dangers, compass } from '../src/judge.js';
+import { judge, dangers, compass, outlook } from '../src/judge.js';
 import { FIT, lureTips, termsIn } from '../src/lure.js';
 import { lightAt, tideFlow, tideName } from '../src/conditions.js';
 
@@ -33,6 +33,15 @@ test('危険条件', () => {
   assert.equal(dangers(best).length, 0);
   for (const over of [{ weatherCode: 95 }, { wind: 10 }, { gust: 15 }, { wave: 1.5 }, { rain: 10 }])
     assert.equal(dangers({ ...best, ...over }).length, 1);
+});
+test('その日の見込み: 段階が同じなら夜より明るい時間、危険な時間は除く', () => {
+  const at = (hour, over) => ({ ...best, hour, ...over });
+  const pick = (...hours) => outlook(hours, species.kasago, 110);
+  const kasago = { month: 12, seaTemp: 17 };
+  assert.equal(pick(at(1, { ...kasago, light: 'night' }), at(13, { ...kasago, light: 'day' })).h.hour, 13);
+  assert.equal(pick(at(1, { ...kasago, light: 'night' }), at(13, { ...kasago, light: 'day', wind: 12 })).h.hour, 1);
+  assert.deepEqual(pick(at(13, { wind: 12 })), { danger: true });
+  assert.equal(pick(), null);
 });
 test('方位は16方位で、360度は北', () => {
   assert.equal(compass(360), '北');

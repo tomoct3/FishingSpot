@@ -11,16 +11,17 @@ async function getJson(url) {
   return res.json();
 }
 
-export async function fetchForecast({ lat, lon }) {
-  const common = `latitude=${lat}&longitude=${lon}&timezone=Asia%2FTokyo&forecast_days=7`;
+/** 全釣り場の予報をまとめて取得し、渡した順の配列で返す。 */
+export async function fetchForecasts(spots) {
+  const list = (k) => spots.map((s) => s[k]).join(',');
+  const common = `latitude=${list('lat')}&longitude=${list('lon')}&timezone=Asia%2FTokyo&forecast_days=7`;
   const [weather, marine] = await Promise.allSettled([
     getJson(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=ms&daily=sunrise,sunset&hourly=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m`),
     getJson(`https://marine-api.open-meteo.com/v1/marine?${common}&hourly=sea_surface_temperature,wave_height`),
   ]);
-  return {
-    weather: weather.status === 'fulfilled' ? weather.value : null,
-    marine: marine.status === 'fulfilled' ? marine.value : null,
-  };
+  // 1地点だけの時は配列でなく単体で返ってくる
+  const at = (result, i) => (result.status === 'fulfilled' ? [].concat(result.value)[i] : null) ?? null;
+  return spots.map((_, i) => ({ weather: at(weather, i), marine: at(marine, i) }));
 }
 
 export function tideAt(tides, key) {
