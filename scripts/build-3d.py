@@ -1,6 +1,7 @@
 """3D表示のモデルを作る。国土地理院の標高(1m)と航空写真の色から地形を作り、目立つ物と魚を足す。
 
   /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P scripts/build-3d.py
+  最後に「-- 釣り場のid」を付けると、その釣り場だけを作る
 
 出力: models/*.glb(アプリが読む) と blender/*.blend(Blenderで開いて見る用。公開はしない)
 座標: 釣り場を原点に、X=東、Y=北、Z=標高(m)。
@@ -9,6 +10,7 @@ import math
 import os
 import random
 import subprocess
+import sys
 import tempfile
 
 import bmesh
@@ -44,6 +46,18 @@ SHIMO = {
                (309, 487, 20, 44, -25, 'dark'), (188, 36, 50, 16, 12, 'dark'), (85, 73, 26, 24, 15, 'dark'), (28, 712, 20, 16, 0, 'grey'), (455, 12, 34, 22, -35, 'dark')],
     'angler': P(401, 396),
     'thin': True,  # 裏山が広いので、遠くの木を間引いて軽くする
+}
+
+TOYO = {
+    'id': 'toyoshima-ohashi', 'lat': 34.17506, 'lon': 132.77119,
+    # 道路と石積みの間の低い壁。北から南へ
+    'wall': [P(440, 60), P(424, 150), P(412, 240), P(400, 330), P(391, 400), P(376, 480), P(357, 570), P(332, 690), P(314, 760)],
+    'houses': [(468, 165, 20, 34, -15, 'grey'), (612, 352, 18, 26, -30, 'grey'), (720, 166, 26, 18, -25, 'grey'), (407, 535, 16, 14, 20, 'brown'),
+               (500, 40, 18, 14, 35, 'grey'), (735, 250, 70, 50, 0, 'grey')],
+    # 豊島大橋。橋の長さ・中央の540m・塔の高さ109m・桁下50mは公表値、塔の位置は写真からのおおよそ
+    'bridge': {'tower': P(404, 200), 'west': P(0, 133), 'east': [P(600, 221), P(700, 236), P(800, 233)]},
+    'angler': P(396, 400),
+    'thin': True,
 }
 
 # ---------- 地理院タイル ----------
@@ -155,6 +169,39 @@ def inside(poly, x, y, margin=0):
         hit &= d * s > -margin
     return hit
 
+def build_bridge(p, b, concrete, shade):
+    """吊り橋。対岸の塔はかすみの中なので、橋げたとケーブルだけを延ばして見えなくする。"""
+    tower, west = Vector(b['tower']), Vector(b['west'])
+    out = (west - tower).normalized()
+    side = Vector((-out.y, out.x))
+    white = tuple(lin((236, 238, 236)))
+    deck, top, span = 55, 113, 540
+    line = [tower + out * d for d in range(span, 0, -45)] + [tower] + [Vector(q) for q in b['east']]
+    for q0, q1 in zip(line, line[1:]):
+        n = Vector((-(q1 - q0).y, (q1 - q0).x)).normalized() * 6
+        corners = [q0 - n, q1 - n, q1 + n, q0 + n]
+        if sum(c0.x * c1.y - c1.x * c0.y for c0, c1 in zip(corners, corners[1:] + corners[:1])) < 0:
+            corners.reverse()
+        p.prism(corners, deck - 3, deck, tuple(lin((150, 152, 154))), white)
+        p.add([(*c, deck - 3) for c in corners], [(3, 2, 1, 0)], shade)
+    for k in (-1, 1):
+        foot, head = tower + side * 10 * k, tower + side * 7.5 * k
+        p.rod((*foot, -4), (*foot, 5), 5, concrete, 8)
+        p.rod((*foot, 4), (*head, top), 2.4, white, 4, 1.8)
+        sag = lambda d: top - (top - deck - 4) * (1 - (1 - 2 * d / span) ** 2)
+        pts = [(*(tower + out * d + side * 7.5 * k), sag(d)) for d in range(0, span + 1, 30)]
+        for q0, q1 in zip(pts, pts[1:]):
+            p.rod(q0, q1, .45, white, 4)
+        for d in range(15, 400, 15):
+            at = tower + out * d + side * 6.5 * k
+            p.rod((*at, deck), (*at, sag(d)), .12, white, 3)
+        p.rod((*head, top), (*(Vector(b['east'][1]) + side * 6 * k), deck), .45, white, 4)
+    for z in (deck - 7, 84, top - 3):
+        w = 10 - 2.5 * (z - 4) / (top - 4)
+        p.rod((*(tower - side * w), z), (*(tower + side * w), z), 1.7, white, 4)
+    for q in b['east'][:2]:  # 陸側の橋脚
+        p.rod((*q, 0), (*q, deck - 3), 2.6, concrete, 6)
+
 # ---------- 地形 ----------
 def build_spot(s):
     dem = sampler('dem1a_png', 17, 'png', s['lat'], s['lon'], (128, 0, 0))
@@ -214,6 +261,20 @@ def build_spot(s):
                 tone = tuple(lin((176, 174, 166)) * random.uniform(.75, 1.1))
                 for leg in ((0, 0, 1), (.94, 0, -.33), (-.47, .82, -.33), (-.47, -.82, -.33)):
                     things.rod(c, c + turn @ Vector(leg) * 1.5, .52, tone, 4, .36)
+    # 低い壁と、その海側の石積み
+    wall = s.get('wall', [])
+    for a, b in zip(wall, wall[1:]):
+        a, b = Vector(a), Vector(b)
+        along = (b - a).normalized()
+        sea = Vector((along.y, -along.x))
+        things.prism([a, b, b + sea * .5, a + sea * .5], 1, 3.8, concrete, shade)
+        for i in range(round((b - a).length / 1.5)):
+            for k in range(3):
+                c = a + along * (i * 1.5 + random.uniform(0, 1.5)) + sea * (1.2 + k * 1.9 + random.uniform(-.4, .4))
+                things.ball((*c, 1.9 - k * 1.25 + random.uniform(-.2, .2)), (random.uniform(.7, 1.2), random.uniform(.7, 1.2), random.uniform(.5, .8)),
+                            tuple(lin((186, 164, 142)) * random.uniform(.65, 1.05)), 0, .12)
+    if 'bridge' in s:
+        build_bridge(things, s['bridge'], concrete, shade)
     roofs = {'grey': (150, 158, 168), 'brown': (120, 84, 70), 'blue': (84, 120, 168), 'dark': (84, 90, 100)}
     at = lambda x, y: float(np.nan_to_num(heights(dem(x, y)), nan=2))
     for px, py, w, d, deg, roof in s['houses']:
@@ -399,7 +460,8 @@ def export(name):
 
 os.makedirs(f'{ROOT}/models', exist_ok=True)
 os.makedirs(f'{ROOT}/blender', exist_ok=True)
-for spot in (TADO, SHIMO):
+only = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+for spot in (s for s in (TADO, SHIMO, TOYO) if not only or s['id'] in only):
     random.seed(7)
     clear()
     print('木', build_spot(spot))

@@ -1,3 +1,4 @@
+import { scale } from '../src/view3d.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
@@ -71,6 +72,19 @@ test('ルアーの助言は風・明るさ・潮で変わり、エサ向きの�
   assert.doesNotMatch(tips('aji', { flow: null }), /潮/);
   assert.equal(tips('karei', {}), '');
   assert.deepEqual(termsIn('ジグヘッドに、ワーム').map(([w]) => w), ['ジグヘッド', 'ワーム']);
+});
+test('3Dの目盛り: 24時間先まで、重ならない間隔で並び、日をまたいだ最初に「翌」が付く', () => {
+  for (let start = 0; start < 24; start++) {
+    const hours = Array.from({ length: 25 }, (_, i) => {
+      const hour = (start + i) % 24;
+      const date = start + i < 24 ? '2030-01-01' : '2030-01-02';
+      return { hour, date, key: `${date}T${String(hour).padStart(2, '0')}:00` };
+    });
+    const marks = [...scale(hours).matchAll(/--at:([\d.]+)">([^<]+)</g)].map(([, at, text]) => [Math.round(at * 24), text]);
+    assert.deepEqual([marks[0], marks.at(-1)[0]], [[0, `${start}時`], 24]);
+    assert.ok(marks.every(([at], i) => !i || at - marks[i - 1][0] >= 4), String(start));
+    assert.equal(marks.filter(([, text]) => text.startsWith('翌')).length, 1);
+  }
 });
 test('釣果のまとめ: 釣れなかった記録も数え、条件は釣れた記録だけから出す', () => {
   const cond = (seaTemp, tideDelta) => ({ seaTemp, wind: 2, tideDelta, flow: Math.abs(tideDelta) });

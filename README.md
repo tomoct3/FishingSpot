@@ -32,7 +32,7 @@ git config core.hooksPath .githooks
 
 ## 3D表示
 
-釣り場のデータに `model`(カメラの位置、旗と魚の場所。x=東、z=南のm)があると「3Dで見る」ボタンが出て、押した時だけ読み込む。釣り場を足す時は `scripts/build-3d.py` に地形の設定も書く。
+釣り場のデータに `model`(カメラの位置、旗と魚の場所。x=東、z=南のm)があると「3Dで見る」ボタンが出て、押した時だけ読み込む。時刻のバーは、選んでいる時刻から24時間先まで。釣り場を足す時は `scripts/build-3d.py` に地形の設定も書く。
 
 - `scripts/build-3d.py` Blenderで動かし、国土地理院の標高(1m)と航空写真の色から `models/*.glb` を作る。`blender/*.blend` も書き出す(公開しない。開いて見る用)
 - `src/scene.js` 海・空・風・魚の動き / `src/view3d.js` 時刻のつまみなどの画面

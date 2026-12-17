@@ -376,15 +376,17 @@ document.addEventListener('click', (e) => {
 });
 /** 3D表示は重いので、押された時に初めて読み込む。 */
 async function open3D(button) {
-  const date = (selected() ?? state.hours[0])?.date;
-  const hours = state.hours.filter((h) => h.date === date);
+  // 選んでいる時刻から24時間先まで。予報の終わりに近い時は、24時間ぶんになるよう手前から始める
+  const picked = Math.max(0, state.hours.findIndex((h) => h.key === state.key));
+  const from = Math.max(0, Math.min(picked, state.hours.length - 25));
+  const hours = state.hours.slice(from, from + 25);
   if (!hours.length) { button.textContent = '天気の読み込み後に使えます'; return; }
   button.disabled = true;
   button.textContent = '読み込み中…';
   const pressed = performance.now();
   try {
     const { openView } = await import('./view3d.js');
-    await openView({ spot: state.spot, names: Object.fromEntries(state.spot.species.map((id) => [id, shortName(id)])), hours, start: Math.max(0, hours.findIndex((h) => h.key === state.key)), rate: (id, h) => rate(h, id), title: dayLabel(date), version, pressed });
+    await openView({ spot: state.spot, names: Object.fromEntries(state.spot.species.map((id) => [id, shortName(id)])), hours, start: picked - from, rate: (id, h) => rate(h, id), dayLabel, version, pressed });
     button.textContent = '3Dで見る';
   } catch (err) {
     console.error(err);

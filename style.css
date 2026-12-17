@@ -97,7 +97,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .v3-fish [data-level="3"] { color: #ffd34d; }
 .v3-fish [data-level="0"] { opacity: .65; }
 .v3-time { display: flex; align-items: center; gap: 14px; margin: 10px 0; }
-.v3-time .button { flex: none; min-width: 9em; }
+.v3-time .button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; }
 .v3-clock { position: relative; flex: 1; min-width: 0; padding-bottom: 12px; }
 /* つまみの大きさを決め打ちにして、目盛りの位置と合わせる。左側を塗ると再生の進み具合に見えるので塗らない */
 .v3-time input { display: block; width: 100%; height: 44px; margin: 0; background: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
