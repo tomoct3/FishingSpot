@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { judge, dangers, compass, outlook } from '../src/judge.js';
+import { stampedIndex } from '../scripts/stamp.mjs';
 import { FIT, lureTips, termsIn } from '../src/lure.js';
 import { lightAt, tideFlow, tideName } from '../src/conditions.js';
 
@@ -69,6 +70,12 @@ test('ルアーの助言は風・明るさ・潮で変わり、エサ向きの�
   assert.doesNotMatch(tips('aji', { flow: null }), /潮/);
   assert.equal(tips('karei', {}), '');
   assert.deepEqual(termsIn('ジグヘッドに、ワーム').map(([w]) => w), ['ジグヘッド', 'ワーム']);
+});
+test('index.html の番号が最新で、すべてのファイルに付いている', async () => {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(html, await stampedIndex(), 'npm run stamp を実行してください');
+  const modules = (await readdir(new URL('../src/', import.meta.url))).filter((f) => f.endsWith('.js'));
+  for (const f of ['style.css', ...modules]) assert.match(html, new RegExp(`${f.replace('.', '\\.')}\\?v=[0-9a-f]{10}`));
 });
 test('登録データの形が正しい', async () => {
   const index = await load('spots/index.json');

@@ -1,0 +1,6 @@
+#!/bin/sh
+# 番号を付け直し、テストが通った時だけ記録する
+set -e
+node scripts/stamp.mjs
+git add index.html
+npm test --silent > /dev/null || { echo 'テストに失敗したため中止しました: npm test で確認してください'; exit 1; }

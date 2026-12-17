@@ -18,6 +18,14 @@ npm test
 - `data/tides/` 潮位。毎年 `node scripts/build-tide.mjs Q9 2027 2028` のように更新する（現在は2027年末まで）
 - `src/conditions.js` データ取得と1時間ごとの条件 / `src/judge.js` 判定 / `src/lure.js` ルアーの助言 / `src/app.js` 画面
 
+## 更新のしかた
+
+`main` に送ると数分で GitHub Pages に反映される。記録時に `.githooks/pre-commit` が、読み込むファイルへ番号（`?v=`）を付け直してテストを走らせる。ブラウザに残った古いファイルと新しいファイルが混ざるのを防ぐため。新しく複製した環境では、最初に1回だけ次を実行する。
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ## 釣り場を追加する
 
 1. `shimokamagari-east.json` を写して作り、`index.json` に id を足す

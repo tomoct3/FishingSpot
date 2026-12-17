@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "python3 -m http.server 5173",
+    "start": "node scripts/stamp.mjs && python3 -m http.server 5173",
+    "stamp": "node scripts/stamp.mjs",
     "test": "node --test test/*.test.mjs",
     "tide": "node scripts/build-tide.mjs"
   }

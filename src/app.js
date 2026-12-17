@@ -3,8 +3,10 @@ import { FIT, lureTips, termsIn } from './lure.js';
 import { buildHours, fetchForecasts, nowKey, tideName, weatherName } from './conditions.js';
 
 const $ = (id) => document.getElementById(id);
+// index.html が app.js に付けた番号を、データの読み込みにも付ける(scripts/stamp.mjs)
+const version = new URL(import.meta.url).search;
 const json = async (path) => {
-  const res = await fetch(path);
+  const res = await fetch(path + version);
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
   return res.json();
 };
