@@ -1,0 +1,21 @@
+{
+  "id": "shimokamagari-east",
+  "name": "下蒲刈島 東岸",
+  "area": "広島県呉市下蒲刈町下島",
+  "lat": 34.18011,
+  "lon": 132.67861,
+  "seaFacing": 110,
+  "tideStation": { "id": "Q9", "name": "呉", "note": "釣り場から約12km" },
+  "summary": "海沿いの道路から少し張り出した護岸。縁に消波ブロックが並び、東側に海が開けています。",
+  "species": ["aoriika", "kouika", "mebaru", "kasago", "ako", "kisu", "chinu", "aji", "tachiuo"],
+  "localRecords": [
+    { "species": "kasago", "text": "2024年9月に下蒲刈島で釣果あり", "url": "https://anglers.jp/catches/6235708" },
+    { "species": "ako", "text": "2024年8月に下蒲刈島で釣果あり", "url": "https://anglers.jp/catches/6111859" }
+  ],
+  "cautions": [
+    "消波ブロックの上には乗らない。隙間に落ちると自力で上がれないことがあります。",
+    "すぐ後ろが車道です。竿を振る前に車と歩行者を確認してください。",
+    "ライフジャケットを着用し、夜は一人で行かないでください。"
+  ],
+  "unverified": ["釣りをしてよい場所か", "駐車できる場所", "トイレ", "足元の水深と海底の様子"]
+}

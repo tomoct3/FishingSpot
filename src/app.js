@@ -1,0 +1,238 @@
+import { judge, LEVELS, compass } from './judge.js';
+import { buildHours, fetchForecast, nowKey, tideName, weatherName } from './conditions.js';
+
+const $ = (id) => document.getElementById(id);
+const json = async (path) => {
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return res.json();
+};
+const EVIDENCE = { area: '周辺の情報あり', prefecture: '県の情報あり', general: '一般的な目安' };
+const SEASON = ['釣れない', '端の時期', '釣れる', '最盛期'];
+const LIGHT = { day: '日中', twilight: '朝夕', night: '夜' };
+const WEEK = '日月火水木金土';
+const dayLabel = (date) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${WEEK[d.getUTCDay()]}）`;
+};
+
+const state = { spots: [], spot: null, all: {}, species: null, tides: null, hours: [], key: null };
+const rate = (hour, id = state.species) => judge(state.all[id], state.spot.seaFacing, hour);
+const selected = () => state.hours.find((h) => h.key === state.key);
+const badge = (r) => (r.dangers.length
+  ? { mark: '!', label: '中止を推奨', cls: 'danger' }
+  : { ...LEVELS[r.level], cls: `l${r.level}` });
+
+function renderSpot() {
+  const { spot } = state;
+  $('spot-name').textContent = spot.name;
+  $('spot-area').textContent = spot.area;
+  $('spot-summary').textContent = spot.summary;
+  const z = 17;
+  const n = 2 ** z;
+  const x = ((spot.lon + 180) / 360) * n;
+  const y = ((1 - Math.asinh(Math.tan((spot.lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+  const tiles = [];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -4; dx <= 4; dx++) {
+    const tx = Math.floor(x) + dx;
+    const ty = Math.floor(y) + dy;
+    tiles.push(`<img alt="" src="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${z}/${tx}/${ty}.jpg" style="left:calc(50% + ${Math.round((tx - x) * 256)}px);top:calc(50% + ${Math.round((ty - y) * 256)}px)">`);
+  }
+  $('aerial').innerHTML = `${tiles.join('')}<span class="pin"></span><a class="credit" href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>`;
+  $('spot-select').innerHTML = state.spots.map((s) => `<option value="${s.id}" ${s === spot ? 'selected' : ''}>${s.name}</option>`).join('');
+  $('spot-select').hidden = state.spots.length < 2;
+}
+
+function renderSpecies() {
+  const hour = selected();
+  $('species').innerHTML = state.spot.species.map((id) => {
+    const b = hour && badge(rate(hour, id));
+    return `<button type="button" data-species="${id}" aria-pressed="${id === state.species}">
+      ${b ? `<span class="mark ${b.cls}" aria-label="${b.label}">${b.mark}</span>` : ''}${state.all[id].name}</button>`;
+  }).join('');
+}
+
+function bestOfDay(date, ok = () => true) {
+  const now = nowKey();
+  const list = state.hours.filter((h) => h.date === date && h.key >= now && ok(h))
+    .map((h) => ({ h, r: rate(h) })).filter(({ r }) => !r.dangers.length && r.level > 0);
+  return list.sort((a, b) => b.r.level - a.r.level || b.r.score - a.r.score)[0];
+}
+
+function renderVerdict() {
+  const hour = selected();
+  const sp = state.all[state.species];
+  if (!hour) {
+    const season = sp.months[Number(nowKey().slice(5, 7)) - 1];
+    $('verdict').innerHTML = `<div><h2>${sp.name}</h2><p class="when">今月の時期: ${SEASON[season]}。天気が取得できないため、見込みは判定していません。</p></div>`;
+    return;
+  }
+  const r = rate(hour);
+  const b = badge(r);
+  const best = bestOfDay(hour.date);
+  const when = hour.key === nowKey() ? 'いま' : `${dayLabel(hour.date)} ${hour.hour}時`;
+  const span = hour.date === nowKey().slice(0, 10) ? 'この日の残り時間' : 'この日';
+  const jump = ({ h, r: x }) => `<button type="button" class="link" data-key="${h.key}">${h.hour}時ごろ（${LEVELS[x.level].mark}）</button>`;
+  let tip = `${span}に、狙える時間帯はありません。`;
+  if (best) {
+    tip = best.h.key === hour.key ? `${span}では、いまの選択がいちばん見込みのある時間です。` : `${span}では${jump(best)}がいちばん見込みがあります。`;
+    const lit = best.h.light === 'night' && bestOfDay(hour.date, (h) => h.light === 'day');
+    if (lit) tip += `明るい時間なら${jump(lit)}です。`;
+  }
+  $('verdict').innerHTML = `
+    <div class="big ${b.cls}"><span aria-hidden="true">${b.mark}</span><strong>${b.label}</strong></div>
+    <div>
+      <h2>${sp.name}</h2>
+      <p class="when">${when}の見込み</p>
+      ${r.dangers.length ? `<ul class="dangers">${r.dangers.map((d) => `<li>${d}</li>`).join('')}</ul>` : ''}
+      <ul class="reasons">${r.reasons.map((x) => `<li class="${x.tone}">${x.text}</li>`).join('')}</ul>
+      <p class="tip">${tip}</p>
+    </div>`;
+}
+
+const W = 960;
+const COL = W / 24;
+const H = 150;
+
+function renderTimeline() {
+  const hour = selected();
+  $('timeline').hidden = !hour;
+  if (!hour) return;
+  const dates = [...new Set(state.hours.map((h) => h.date))];
+  $('days').innerHTML = dates.map((d) => `<button type="button" data-date="${d}" aria-pressed="${d === hour.date}">${dayLabel(d)}<small>${tideName(d)}</small></button>`).join('');
+
+  const hours = state.hours.filter((h) => h.date === hour.date);
+  const day = state.tides?.days[hour.date];
+  const y = (cm) => H - 22 - (cm / 420) * (H - 50);
+  const xAt = (h) => h * COL + COL / 2;
+  let svg = '';
+  if (day) {
+    const points = day.h.map((cm, h) => `${xAt(h)},${y(cm).toFixed(1)}`);
+    const label = (kind, dy) => ([t, cm]) => {
+      const [hh, mm] = t.split(':').map(Number);
+      const x = Math.min(W - 48, Math.max(48, xAt(hh + mm / 60)));
+      return `<text x="${x}" y="${y(cm) + dy}" text-anchor="middle">${kind} ${t}・${cm}</text>`;
+    };
+    svg = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
+      <path class="fill" d="M${points[0]} L${points.join(' ')} L${xAt(23)},${H} L${xAt(0)},${H} Z"/>
+      <polyline points="${points.join(' ')}"/>
+      ${day.high.map(label('満潮', -10)).join('')}${day.low.map(label('干潮', 18)).join('')}</svg>`;
+  }
+  const now = nowKey();
+  $('chart').innerHTML = `${svg}<div class="cols">${hours.map((h) => {
+    const b = badge(rate(h));
+    const text = `${h.hour}時 ${b.label} 風速${h.wind.toFixed(0)}m${h.tide == null ? '' : ` 潮位${h.tide}cm`}`;
+    return `<button type="button" data-key="${h.key}" class="${h.light}${h.key < now ? ' past' : ''}" aria-pressed="${h.key === hour.key}" aria-label="${text}" title="${text}">
+      <span class="mark ${b.cls}">${b.mark}</span><span class="wind">${h.wind.toFixed(0)}</span><span class="hour">${h.hour}${h.key === now ? '<i>いま</i>' : ''}</span></button>`;
+  }).join('')}</div>`;
+}
+
+function renderConditions() {
+  const h = selected();
+  $('conditions').hidden = !h;
+  if (!h) return;
+  const value = (v, unit, digits = 0) => (v == null ? '取得できず' : `${v.toFixed(digits)}<small>${unit}</small>`);
+  const moving = h.tideDelta == null ? '' : h.flow < 12 ? 'ほぼ止まっている' : h.tideDelta > 0 ? '上げ潮' : '下げ潮';
+  const items = [
+    ['天気', weatherName(h.weatherCode), `雨 ${h.rain.toFixed(1)}mm／時`],
+    ['気温', value(h.temp, '℃', 1), `湿度 ${h.humidity ?? '—'}%`],
+    ['風', value(h.wind, 'm', 1), `${compass(h.windDir)}から・最大瞬間 ${h.gust.toFixed(0)}m`, h.windDir],
+    ['潮位', value(h.tide, 'cm'), `${moving}・${tideName(h.date)}`],
+    ['水温', value(h.seaTemp, '℃', 1), '沖合の予測値'],
+    ['波の高さ', value(h.wave, 'm', 1), '沖合の予測値'],
+  ];
+  $('conditions').innerHTML = `<h2>${dayLabel(h.date)} ${h.hour}時の海と空</h2><dl>${items.map(([k, v, sub, dir]) => `
+    <div><dt>${k}</dt><dd>${v}${dir == null ? '' : `<svg class="arrow" viewBox="0 0 20 20" aria-hidden="true" style="transform:rotate(${dir + 180}deg)"><path d="M10 2 L15 17 L10 13.5 L5 17 Z"/></svg>`}</dd><dd class="sub">${sub}</dd></div>`).join('')}</dl>`;
+}
+
+function renderCalendar() {
+  const month = Number(nowKey().slice(5, 7));
+  $('calendar').innerHTML = `<h2>時期ごとに釣れるもの</h2>
+    <div class="scroll"><table><thead><tr><th scope="col">魚種</th>${Array.from({ length: 12 }, (_, i) => `<th scope="col" class="${i + 1 === month ? 'now' : ''}">${i + 1}月</th>`).join('')}<th scope="col">根拠</th></tr></thead>
+    <tbody>${state.spot.species.map((id) => {
+    const s = state.all[id];
+    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span></td>`).join('')}<td class="ev">${EVIDENCE[s.evidence]}</td></tr>`;
+  }).join('')}</tbody></table></div>
+    <p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}</p>
+    <p class="fine">この釣り場に限った月別の記録は見つかっていないため、時期は周辺や県の情報と一般的な傾向から置いた目安です。</p>`;
+}
+
+function renderHowto() {
+  const s = state.all[state.species];
+  $('howto').innerHTML = `<h2>${s.name}の釣り方</h2><p><strong>${s.method}</strong>　${s.howto}</p><p>${s.caution}</p>
+    <p class="fine">狙い目の時間: ${s.light.map((l) => LIGHT[l]).join(' → ')}　適温: ${s.temp.ideal.join('〜')}℃　根拠: <a href="${s.source.url}">${s.source.text}</a></p>`;
+}
+
+function renderAbout() {
+  const { spot } = state;
+  const list = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
+  $('about').innerHTML = `<h2>行く前に</h2>${list(spot.cautions)}
+    <h3>まだ確認できていないこと</h3>${list(spot.unverified)}
+    <p><a href="https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lon}">地図アプリで開く</a></p>
+    <h3>この釣り場周辺の釣果</h3>${list(spot.localRecords.map((r) => `<a href="${r.url}">${state.all[r.species].name}: ${r.text}</a>`))}
+    <p class="fine">見込みは目安で、釣果や安全を保証するものではありません。海況は約5km四方以上の粗い予測で、島の近くでは実際と異なることがあります。航海には使わないでください。<br>
+    天気・海況: <a href="https://open-meteo.com/">Open-Meteo</a>　潮位: <a href="https://www.data.jma.go.jp/kaiyou/db/tide/suisan/index.php">気象庁 潮位表</a>（${spot.tideStation.name}、${spot.tideStation.note}）を加工　規則: <a href="https://www.pref.hiroshima.lg.jp/soshiki/88/1170384237453.html">広島県</a></p>`;
+}
+
+function render() {
+  renderSpecies(); renderVerdict(); renderTimeline(); renderConditions(); renderCalendar(); renderHowto();
+}
+
+function showSelectedHour() {
+  const el = $('chart').querySelector('[aria-pressed="true"]');
+  if (el) $('scroll').scrollLeft = el.offsetLeft - $('scroll').clientWidth / 2 + el.offsetWidth / 2;
+}
+
+async function openSpot(id) {
+  const spot = state.spots.find((s) => s.id === id) ?? state.spots[0];
+  Object.assign(state, { spot, hours: [], tides: null, key: null });
+  if (!spot.species.includes(state.species)) state.species = spot.species[0];
+  renderSpot(); renderAbout();
+  $('verdict').innerHTML = '<p class="when">天気と潮を調べています…</p>';
+  const [forecast, tides] = await Promise.all([
+    fetchForecast(spot),
+    json(`data/tides/${spot.tideStation.id}.json`).catch(() => null),
+  ]);
+  if (state.spot !== spot) return;
+  state.tides = tides;
+  state.hours = buildHours(forecast, tides);
+  state.key = (state.hours.find((h) => h.key >= nowKey()) ?? state.hours[0])?.key ?? null;
+  const missing = [!forecast.weather && '天気', !forecast.marine && '水温と波', !tides?.days[nowKey().slice(0, 10)] && '潮位'].filter(Boolean);
+  $('notice').hidden = !missing.length;
+  $('notice').textContent = `${missing.join('・')}のデータを取得できませんでした。時間をおいて再読み込みしてください。`;
+  render(); showSelectedHour();
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('button');
+  if (!el) return;
+  const { species, date, key } = el.dataset;
+  if (!species && !date && !key) return;
+  if (species) state.species = species;
+  if (key) state.key = key;
+  if (date) {
+    const hour = selected().hour;
+    const sameDay = state.hours.filter((h) => h.date === date);
+    state.key = (sameDay.find((h) => h.hour === hour) ?? sameDay[0]).key;
+  }
+  const left = [$('species').scrollLeft, $('days').scrollLeft];
+  render();
+  [$('species').scrollLeft, $('days').scrollLeft] = left;
+  const attr = species ? `[data-species="${species}"]` : date ? `[data-date="${date}"]` : `.cols [data-key="${key}"]`;
+  document.querySelector(attr)?.focus({ preventScroll: true });
+  if (date || (el.classList.contains('link') && key)) showSelectedHour();
+});
+$('spot-select').addEventListener('change', (e) => openSpot(e.target.value));
+
+try {
+  const ids = await json('data/spots/index.json');
+  [state.spots, state.all] = await Promise.all([
+    Promise.all(ids.map((id) => json(`data/spots/${id}.json`))),
+    json('data/species.json'),
+  ]);
+  await openSpot(ids[0]);
+} catch (err) {
+  console.error(err);
+  $('notice').hidden = false;
+  $('notice').textContent = '読み込みに失敗しました。再読み込みしてください。';
+}

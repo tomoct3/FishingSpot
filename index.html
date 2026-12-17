@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FishingSpot</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f3f6f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1a1d" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="spot">
+    <div class="aerial" id="aerial" role="img" aria-label="釣り場の航空写真"></div>
+    <div class="spot-text">
+      <select id="spot-select" aria-label="釣り場を選ぶ" hidden></select>
+      <h1 id="spot-name">読み込み中</h1>
+      <p id="spot-area"></p>
+      <p id="spot-summary"></p>
+    </div>
+  </header>
+  <main>
+    <nav id="species" class="species" aria-label="狙う魚を選ぶ"></nav>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="verdict" class="verdict" aria-live="polite"></section>
+    <section id="timeline" aria-labelledby="timeline-h" hidden>
+      <h2 id="timeline-h">時間を選ぶ</h2>
+      <div id="days" class="days"></div>
+      <div class="scroll" id="scroll"><div id="chart" class="chart"></div></div>
+      <p class="fine">曲線は潮位（cm）、記号はその時間の見込み、数字は風速（m）です。</p>
+    </section>
+    <section id="conditions" hidden></section>
+    <section id="calendar"></section>
+    <section id="howto"></section>
+    <section id="about"></section>
+  </main>
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>
