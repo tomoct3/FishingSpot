@@ -5,17 +5,21 @@
   "lat": 34.18011,
   "lon": 132.67861,
   "seaFacing": 110,
-  "tideStation": { "id": "Q9", "name": "呉", "note": "釣り場から約12km" },
+  "tideStation": { "id": "Q9", "name": "呉", "note": "釣り場から約13km" },
   "summary": "海沿いの道路から少し張り出した護岸。縁に消波ブロックが並び、東側に海が開けています。",
   "species": ["aoriika", "kouika", "mebaru", "kasago", "ako", "kisu", "chinu", "aji", "tachiuo"],
-  "localRecords": [
-    { "species": "kasago", "text": "2024年9月に下蒲刈島で釣果あり", "url": "https://anglers.jp/catches/6235708" },
-    { "species": "ako", "text": "2024年8月に下蒲刈島で釣果あり", "url": "https://anglers.jp/catches/6111859" }
-  ],
+  "speciesNotes": {
+    "kisu": { "text": "この場所の海底が砂地かは未確認です。" }
+  },
+  "lureNote": "足元は消波ブロックで、近くを引くとルアーが引っかかりやすい場所です。ブロックには下りず、届く範囲で釣ってください。",
   "cautions": [
     "消波ブロックの上には乗らない。隙間に落ちると自力で上がれないことがあります。",
     "すぐ後ろが車道です。竿を振る前に車と歩行者を確認してください。",
     "ライフジャケットを着用し、夜は一人で行かないでください。"
   ],
-  "unverified": ["釣りをしてよい場所か", "駐車できる場所", "トイレ", "足元の水深と海底の様子"]
+  "unverified": ["釣りをしてよい場所か", "駐車できる場所", "トイレ", "足元の水深と海底の様子"],
+  "references": [
+    { "text": "カサゴの釣果（下蒲刈島、2024年9月）", "url": "https://anglers.jp/catches/6235708" },
+    { "text": "アコウの釣果（下蒲刈島、2024年8月）", "url": "https://anglers.jp/catches/6111859" }
+  ]
 }

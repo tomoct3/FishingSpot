@@ -4,6 +4,7 @@
     "temp": { "min": 15, "ideal": [18, 25], "max": 29 }, "light": ["twilight", "night", "day"],
     "method": "エギング", "howto": "エビに似た「エギ」を沈め、竿をあおって誘います。秋は小型の数釣りで、初めてでも狙いやすい時期です。",
     "caution": "墨を吐くので、海に向けてから取り込みます。",
+    "lure": {"fit": "main", "gear": "エギ 2.5〜3号（秋）、3〜3.5号（春）", "action": "底まで沈め、竿を2〜3回しゃくって跳ね上げ、また沈めます。イカは沈む間に抱きつくので、糸が止まる・走るなどの変化があれば竿を立てます。"},
     "evidence": "area", "source": { "text": "とびしま海道は春と秋が中心", "url": "https://www.jackery.jp/blogs/fishing/hiroshima-fishing-guide" }
   },
   "kouika": {
@@ -11,6 +12,7 @@
     "temp": { "min": 10, "ideal": [13, 20], "max": 26 }, "light": ["day", "twilight"],
     "method": "エギングの底狙い", "howto": "エギを海底まで沈め、底の近くをゆっくり引きます。",
     "caution": "墨の量が多いので、汚れてもよい服装で。",
+    "lure": {"fit": "main", "gear": "エギ 2.5〜3.5号。底に届きにくければ、おもりを足す", "action": "底から離さないのがコツです。小さく持ち上げては底に戻し、数秒止めます。重くなったら、ゆっくり竿を立てます。"},
     "evidence": "prefecture", "source": { "text": "広島県の旬は春", "url": "https://www.pref.hiroshima.lg.jp/soshiki/88/localfish-season.html" }
   },
   "mebaru": {
@@ -18,6 +20,7 @@
     "temp": { "min": 8, "ideal": [10, 18], "max": 24 }, "light": ["night", "twilight"],
     "method": "小さなルアー・ウキ釣り", "howto": "日没後、1〜2gの軽いルアーを護岸沿いにゆっくり引きます。",
     "caution": "背びれとえらのとげに注意。",
+    "lure": {"fit": "main", "gear": "1〜3gのジグヘッドに、1.5〜2インチのワーム", "action": "投げたら、ゆっくり一定の速さで巻くだけです。表層から始め、反応がなければ沈める秒数を増やして深さを変えます。"},
     "evidence": "prefecture", "source": { "text": "広島県の旬は春", "url": "https://www.pref.hiroshima.lg.jp/soshiki/88/localfish-season.html" }
   },
   "kasago": {
@@ -25,6 +28,7 @@
     "temp": { "min": 8, "ideal": [11, 21], "max": 28 }, "light": ["night", "twilight", "day"],
     "method": "足元の穴釣り", "howto": "石の隙間や護岸の際にエサを落とします。遠くへ投げなくてよく、初めての一匹に向いています。",
     "caution": "背びれのとげに注意。小さい魚は海に返しましょう。",
+    "lure": {"fit": "main", "gear": "3〜7gのジグヘッドに、2インチ前後のワーム", "action": "足元に落とし、底で小さく持ち上げては落とします。かかったらすぐ巻き、石の隙間に潜られないようにします。"},
     "evidence": "area", "source": { "text": "下蒲刈島で釣果あり（時期は一般的な目安）", "url": "https://anglers.jp/catches/6235708" }
   },
   "ako": {
@@ -32,20 +36,31 @@
     "temp": { "min": 15, "ideal": [20, 27], "max": 30 }, "light": ["twilight", "night"],
     "method": "底を狙うルアー・エサ釣り", "howto": "夕方から夜、石や海藻のある底の近くを狙います。",
     "caution": "背びれのとげに注意。",
+    "lure": {"fit": "main", "gear": "7〜14gのテキサスリグ（根掛かりしにくい仕掛け）に、3インチ前後のワーム", "action": "底まで沈め、持ち上げて落とす動きをくり返します。かかったら一気に巻いて底から離します。"},
     "evidence": "area", "source": { "text": "下蒲刈島で8月に釣果あり（時期は一般的な目安）", "url": "https://anglers.jp/catches/6111859" }
   },
   "kisu": {
     "name": "キス", "months": [0,0,0,1,2,3,3,3,3,2,1,0],
     "temp": { "min": 14, "ideal": [19, 26], "max": 30 }, "light": ["day", "twilight"],
-    "method": "ちょい投げ", "howto": "砂地の底に仕掛けを投げ、ゆっくり引きます。この場所の海底が砂地かは未確認です。",
-    "caution": "投げる前に後ろの車道を必ず確認。",
-    "evidence": "area", "source": { "text": "隣の上蒲刈島に釣り場あり（時期は一般的な目安）", "url": "https://www.jackery.jp/blogs/fishing/hiroshima-fishing-guide" }
+    "method": "ちょい投げ", "howto": "砂地の底に仕掛けを投げ、ゆっくり引きます。",
+    "caution": "投げる前に、後ろに人や車がいないか必ず確認。",
+    "lure": {"fit": "ok", "gear": "軽いおもりの仕掛けに、細く小さいワーム", "action": "底をゆっくり引きずります。ただしエサのほうがずっと釣りやすいので、最初は虫エサや、においの強い人工エサを勧めます。"},
+    "evidence": "area", "source": { "text": "上蒲刈島の初神海岸に釣り場あり（時期は一般的な目安）", "url": "https://www.jackery.jp/blogs/fishing/hiroshima-fishing-guide" }
+  },
+  "karei": {
+    "name": "カレイ", "months": [1,2,3,3,3,1,1,1,1,3,3,2],
+    "temp": { "min": 6, "ideal": [10, 18], "max": 23 }, "light": ["day", "twilight"],
+    "method": "投げ釣り", "howto": "砂地の底にエサを付けた仕掛けを投げ、竿を置いて待ちます。ときどき少し動かして誘います。",
+    "caution": "竿ごと海に引き込まれないよう、竿立てに固定します。",
+    "lure": {"fit": "hard", "gear": "専用のルアーは一般的ではありません", "action": "においで寄せて待つ釣りなので、虫エサの投げ釣りを勧めます。"},
+    "evidence": "general", "source": { "text": "盛期は春3〜5月と秋10〜11月（全国的な目安）", "url": "https://tsurihack.com/4368" }
   },
   "chinu": {
     "name": "チヌ（クロダイ）", "months": [1,1,2,3,3,2,2,2,3,3,2,1],
     "temp": { "min": 10, "ideal": [15, 26], "max": 30 }, "light": ["twilight", "day", "night"],
     "method": "ウキ釣り・落とし込み", "howto": "護岸の際にエサを落とすか、ウキで流します。引きが強いので、たも網を用意します。",
     "caution": "広島県では全長10cm以下は採捕禁止です。",
+    "lure": {"fit": "ok", "gear": "5〜10gの底用の仕掛けに、エビやカニに似た2〜3インチのワーム", "action": "底をゆっくり引きずり、ときどき止めます。コツッと来ても慌てず、重みが乗ってから竿を立てます。"},
     "evidence": "prefecture", "source": { "text": "広島県の旬は秋（春は一般的な目安）", "url": "https://www.pref.hiroshima.lg.jp/soshiki/88/localfish-season.html" }
   },
   "aji": {
@@ -53,6 +68,7 @@
     "temp": { "min": 13, "ideal": [17, 26], "max": 29 }, "light": ["twilight", "night"],
     "method": "サビキ釣り", "howto": "針が並んだ仕掛けの下に、まきエサのかごを付けて足元に下ろします。朝夕が狙い目です。",
     "caution": "尾の近くの硬いうろこで手を切らないように。",
+    "lure": {"fit": "main", "gear": "0.6〜2gのジグヘッドに、1.5〜2インチの細いワーム", "action": "沈めながら小さく動かし、糸を張ったまま漂わせます。口が弱いので、強く合わせずそのまま巻きます。"},
     "evidence": "general", "source": { "text": "呉市の倉橋漁港で実績（時期は一般的な目安）", "url": "https://www.jackery.jp/blogs/fishing/hiroshima-fishing-guide" }
   },
   "tachiuo": {
@@ -60,6 +76,7 @@
     "temp": { "min": 14, "ideal": [17, 26], "max": 29 }, "light": ["night", "twilight"],
     "method": "電気ウキ・ルアー", "howto": "日没前後から夜、電気ウキにエサを付けて流すか、ルアーを引きます。",
     "caution": "歯が非常に鋭いので、口元に手を近づけず、プライヤーで針を外します。",
+    "lure": {"fit": "main", "gear": "20〜30gのメタルジグ、またはワインド用のジグヘッドとワーム", "action": "竿を小刻みにしゃくって左右に動かし、ときどき止めます。歯で糸を切られるので、ルアーの前にワイヤーを付けます。"},
     "evidence": "area", "source": { "text": "呉市の阿賀で6〜12月ごろ", "url": "https://www.jackery.jp/blogs/fishing/hiroshima-fishing-guide" }
   }
 }

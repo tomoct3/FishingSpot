@@ -1,4 +1,5 @@
 import { judge, LEVELS, compass } from './judge.js';
+import { FIT, lureTips, termsIn } from './lure.js';
 import { buildHours, fetchForecast, nowKey, tideName, weatherName } from './conditions.js';
 
 const $ = (id) => document.getElementById(id);
@@ -7,7 +8,7 @@ const json = async (path) => {
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
   return res.json();
 };
-const EVIDENCE = { area: '周辺の情報あり', prefecture: '県の情報あり', general: '一般的な目安' };
+const EVIDENCE = { here: 'この釣り場で紹介あり', area: '周辺の情報あり', prefecture: '県の情報あり', general: '一般的な目安' };
 const SEASON = ['釣れない', '端の時期', '釣れる', '最盛期'];
 const LIGHT = { day: '日中', twilight: '朝夕', night: '夜' };
 const WEEK = '日月火水木金土';
@@ -19,6 +20,7 @@ const dayLabel = (date) => {
 const state = { spots: [], spot: null, all: {}, species: null, tides: null, hours: [], key: null };
 const rate = (hour, id = state.species) => judge(state.all[id], state.spot.seaFacing, hour);
 const selected = () => state.hours.find((h) => h.key === state.key);
+const evidence = (id) => EVIDENCE[state.spot.speciesNotes?.[id]?.here ? 'here' : state.all[id].evidence];
 const badge = (r) => (r.dangers.length
   ? { mark: '!', label: '中止を推奨', cls: 'danger' }
   : { ...LEVELS[r.level], cls: `l${r.level}` });
@@ -148,19 +150,36 @@ function renderConditions() {
 function renderCalendar() {
   const month = Number(nowKey().slice(5, 7));
   $('calendar').innerHTML = `<h2>時期ごとに釣れるもの</h2>
-    <div class="scroll"><table><thead><tr><th scope="col">魚種</th>${Array.from({ length: 12 }, (_, i) => `<th scope="col" class="${i + 1 === month ? 'now' : ''}">${i + 1}月</th>`).join('')}<th scope="col">根拠</th></tr></thead>
+    <div class="scroll"><table><thead><tr><th scope="col">魚種</th>${Array.from({ length: 12 }, (_, i) => `<th scope="col" class="${i + 1 === month ? 'now' : ''}">${i + 1}月</th>`).join('')}<th scope="col">釣れる根拠</th></tr></thead>
     <tbody>${state.spot.species.map((id) => {
     const s = state.all[id];
-    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span></td>`).join('')}<td class="ev">${EVIDENCE[s.evidence]}</td></tr>`;
+    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span></td>`).join('')}<td class="ev">${evidence(id)}</td></tr>`;
   }).join('')}</tbody></table></div>
     <p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}</p>
     <p class="fine">この釣り場に限った月別の記録は見つかっていないため、時期は周辺や県の情報と一般的な傾向から置いた目安です。</p>`;
 }
 
+function lureHtml(s) {
+  const hour = selected();
+  const tips = hour && !rate(hour).dangers.length ? lureTips(s, hour) : [];
+  const when = hour && `${dayLabel(hour.date)} ${hour.hour}時`;
+  const { lureNote } = state.spot;
+  const terms = termsIn(s.lure.gear + s.lure.action);
+  return `<h3>ルアーで狙うなら</h3>
+    <p><strong>${FIT[s.lure.fit]}</strong></p>
+    <p>使うもの: ${s.lure.gear}</p>
+    <p>${s.lure.action}</p>
+    ${terms.length ? `<details><summary>言葉の意味</summary><ul>${terms.map(([w, d]) => `<li><strong>${w}</strong>: ${d}</li>`).join('')}</ul></details>` : ''}
+    ${lureNote && s.lure.fit !== 'hard' ? `<p>${state.spot.name}では: ${lureNote}</p>` : ''}
+    ${tips.length ? `<p>${when}の条件なら</p><ul>${tips.map((t) => `<li>${t}</li>`).join('')}</ul>` : ''}`;
+}
+
 function renderHowto() {
   const s = state.all[state.species];
-  $('howto').innerHTML = `<h2>${s.name}の釣り方</h2><p><strong>${s.method}</strong>　${s.howto}</p><p>${s.caution}</p>
-    <p class="fine">狙い目の時間: ${s.light.map((l) => LIGHT[l]).join(' → ')}　適温: ${s.temp.ideal.join('〜')}℃　根拠: <a href="${s.source.url}">${s.source.text}</a></p>`;
+  const note = state.spot.speciesNotes?.[state.species];
+  $('howto').innerHTML = `<h2>${s.name}の釣り方</h2><p><strong>${s.method}</strong>　${s.howto}</p>${note ? `<p>${state.spot.name}では: ${note.text}</p>` : ''}<p>${s.caution}</p>
+    ${lureHtml(s)}
+    <p class="fine">狙い目の時間: ${s.light.map((l) => LIGHT[l]).join(' → ')}　適温: ${s.temp.ideal.join('〜')}℃　時期の根拠: <a href="${s.source.url}">${s.source.text}</a></p>`;
 }
 
 function renderAbout() {
@@ -169,7 +188,7 @@ function renderAbout() {
   $('about').innerHTML = `<h2>行く前に</h2>${list(spot.cautions)}
     <h3>まだ確認できていないこと</h3>${list(spot.unverified)}
     <p><a href="https://www.google.com/maps/search/?api=1&query=${spot.lat},${spot.lon}">地図アプリで開く</a></p>
-    <h3>この釣り場周辺の釣果</h3>${list(spot.localRecords.map((r) => `<a href="${r.url}">${state.all[r.species].name}: ${r.text}</a>`))}
+    <h3>参考にした情報</h3>${list(spot.references.map((r) => `<a href="${r.url}">${r.text}</a>`))}
     <p class="fine">見込みは目安で、釣果や安全を保証するものではありません。海況は約5km四方以上の粗い予測で、島の近くでは実際と異なることがあります。航海には使わないでください。<br>
     天気・海況: <a href="https://open-meteo.com/">Open-Meteo</a>　潮位: <a href="https://www.data.jma.go.jp/kaiyou/db/tide/suisan/index.php">気象庁 潮位表</a>（${spot.tideStation.name}、${spot.tideStation.note}）を加工　規則: <a href="https://www.pref.hiroshima.lg.jp/soshiki/88/1170384237453.html">広島県</a></p>`;
 }
@@ -187,7 +206,7 @@ async function openSpot(id) {
   const spot = state.spots.find((s) => s.id === id) ?? state.spots[0];
   Object.assign(state, { spot, hours: [], tides: null, key: null });
   if (!spot.species.includes(state.species)) state.species = spot.species[0];
-  renderSpot(); renderAbout();
+  renderSpot(); renderAbout(); render();
   $('verdict').innerHTML = '<p class="when">天気と潮を調べています…</p>';
   const [forecast, tides] = await Promise.all([
     fetchForecast(spot),
@@ -201,6 +220,8 @@ async function openSpot(id) {
   $('notice').hidden = !missing.length;
   $('notice').textContent = `${missing.join('・')}のデータを取得できませんでした。時間をおいて再読み込みしてください。`;
   render(); showSelectedHour();
+  const chip = $('species').querySelector('[aria-pressed="true"]');
+  $('species').scrollLeft = chip.offsetLeft - $('species').clientWidth / 2 + chip.offsetWidth / 2;
 }
 
 document.addEventListener('click', (e) => {

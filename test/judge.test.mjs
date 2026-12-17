@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { judge, dangers, compass } from '../src/judge.js';
+import { FIT, lureTips, termsIn } from '../src/lure.js';
 import { lightAt, tideFlow, tideName } from '../src/conditions.js';
 
 const load = async (p) => JSON.parse(await readFile(new URL(`../data/${p}`, import.meta.url)));
@@ -51,6 +52,15 @@ test('潮回り: 新月と満月は大潮、上弦は小潮', () => {
   assert.equal(tideName('2026-08-28'), '大潮'); // 満月
   assert.equal(tideName('2026-08-20'), '小潮'); // 上弦
 });
+test('ルアーの助言は風・明るさ・潮で変わり、エサ向きの魚には出さない', () => {
+  const tips = (id, over) => lureTips(species[id], { ...best, ...over }).join();
+  assert.match(tips('aji', { wind: 5 }), /重めのもの/);
+  assert.match(tips('aji', { wind: 8 }), /別の時間/);
+  assert.match(tips('aji', { light: 'night', flow: 5 }), /夜は.*潮が止まって/);
+  assert.doesNotMatch(tips('aji', { flow: null }), /潮/);
+  assert.equal(tips('karei', {}), '');
+  assert.deepEqual(termsIn('ジグヘッドに、ワーム').map(([w]) => w), ['ジグヘッド', 'ワーム']);
+});
 test('登録データの形が正しい', async () => {
   const index = await load('spots/index.json');
   const files = (await readdir(new URL('../data/spots/', import.meta.url))).filter((f) => f !== 'index.json');
@@ -60,10 +70,13 @@ test('登録データの形が正しい', async () => {
     assert.equal(s.id, id);
     assert.ok(s.seaFacing >= 0 && s.seaFacing < 360);
     for (const sp of s.species) assert.ok(species[sp], sp);
+    for (const sp of Object.keys(s.speciesNotes ?? {})) assert.ok(s.species.includes(sp), sp);
+    for (const ref of s.references) assert.ok(ref.text && ref.url.startsWith('https://'));
     await load(`tides/${s.tideStation.id}.json`);
   }
   for (const s of Object.values(species)) {
     assert.equal(s.months.length, 12);
+    assert.ok(FIT[s.lure.fit] && s.lure.gear && s.lure.action);
     assert.ok(s.months.every((m) => [0, 1, 2, 3].includes(m)));
   }
 });

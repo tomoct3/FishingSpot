@@ -12,9 +12,9 @@ npm test
 ## 構成
 
 - `data/spots/` 釣り場（1か所1ファイル）。`index.json` の並び順で表示
-- `data/species.json` 魚種。月別の時期（0=釣れない 1=端の時期 2=釣れる 3=最盛期）、適温、時間帯、釣り方、根拠
+- `data/species.json` 魚種。月別の時期（0=釣れない 1=端の時期 2=釣れる 3=最盛期）、適温、時間帯、釣り方、ルアー（`fit`: main=向く ok=狙える hard=エサ向き）、根拠
 - `data/tides/` 潮位。毎年 `node scripts/build-tide.mjs Q9 2027 2028` のように更新する（現在は2027年末まで）
-- `src/conditions.js` データ取得と1時間ごとの条件 / `src/judge.js` 判定 / `src/app.js` 画面
+- `src/conditions.js` データ取得と1時間ごとの条件 / `src/judge.js` 判定 / `src/lure.js` ルアーの助言 / `src/app.js` 画面
 
 ## 釣り場を追加する
 
@@ -22,7 +22,8 @@ npm test
 2. `seaFacing` は岸から海を見た方位（北0・東90・南180・西270）。向かい風の判定に使う
 3. `tideStation.id` は[気象庁の地点一覧](https://www.data.jma.go.jp/kaiyou/db/tide/suisan/station2026.php)から最寄りを選び、`scripts/build-tide.mjs` で取り込む
 4. 現地で確かめていないことは推測で書かず `unverified` に入れる
-5. `npm test` でデータの形を確認する
+5. その釣り場だけの話は `speciesNotes` に書く（その場所で釣れるという情報があれば `here: true`）。`data/species.json` には、どこでも通じる説明だけを置く
+6. `npm test` でデータの形を確認する
 
 ## 判定
 
