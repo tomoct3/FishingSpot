@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { judge, dangers, compass, outlook } from '../src/judge.js';
 import { stampedIndex } from '../scripts/stamp.mjs';
+import { parseBackup, summarize } from '../src/store.js';
 import { FIT, lureTips, termsIn } from '../src/lure.js';
 import { lightAt, tideFlow, tideName } from '../src/conditions.js';
 
@@ -70,6 +71,25 @@ test('ルアーの助言は風・明るさ・潮で変わり、エサ向きの�
   assert.doesNotMatch(tips('aji', { flow: null }), /潮/);
   assert.equal(tips('karei', {}), '');
   assert.deepEqual(termsIn('ジグヘッドに、ワーム').map(([w]) => w), ['ジグヘッド', 'ワーム']);
+});
+test('釣果のまとめ: 釣れなかった記録も数え、条件は釣れた記録だけから出す', () => {
+  const cond = (seaTemp, tideDelta) => ({ seaTemp, wind: 2, tideDelta, flow: Math.abs(tideDelta) });
+  const s = summarize([
+    { at: '2026-12-01T08:00', caught: true, count: 3, size: 18, cond: cond(17, 30) },
+    { at: '2026-11-01T08:00', caught: true, count: null, size: null, cond: cond(19, -30) },
+    { at: '2026-10-01T08:00', caught: false, count: null, size: null, cond: cond(25, 5) },
+  ]);
+  assert.deepEqual([s.tries, s.hits, s.total, s.maxSize], [3, 2, 4, 18]);
+  assert.deepEqual([s.seaTemp, s.rising, s.falling, s.months], [[17, 19], 1, 1, [12, 11]]);
+});
+test('バックアップ: 別のファイルは断り、おかしな項目は捨てる', () => {
+  assert.throws(() => parseBackup('{"a":1}'));
+  const [r, ...rest] = parseBackup(JSON.stringify({ app: 'FishingSpot', version: 1, catches: [
+    { id: 'a', at: '2026-12-01T08:00', caught: true, count: -1, size: 'x', memo: 5, photos: ['data:text/html;base64,AA', 'data:image/jpeg;base64,AA'], cond: { wind: '<b>' } },
+    { id: 'b', at: 'きのう' }, null,
+  ] }));
+  assert.equal(rest.length, 0);
+  assert.deepEqual([r.count, r.size, r.memo, r.cond, r.photos], [null, null, '', null, ['data:image/jpeg;base64,AA']]);
 });
 test('index.html の番号が最新で、すべてのファイルに付いている', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');

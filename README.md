@@ -16,7 +16,7 @@ npm test
 - `data/spots/` 釣り場（1か所1ファイル）。`index.json` の並び順で表示
 - `data/species.json` 魚種。月別の時期（0=釣れない 1=端の時期 2=釣れる 3=最盛期）、適温、時間帯、釣り方、ルアー（`fit`: main=向く ok=狙える hard=エサ向き）、根拠
 - `data/tides/` 潮位。毎年 `node scripts/build-tide.mjs Q9 2027 2028` のように更新する（現在は2027年末まで）
-- `src/conditions.js` データ取得と1時間ごとの条件 / `src/judge.js` 判定 / `src/lure.js` ルアーの助言 / `src/app.js` 画面
+- `src/conditions.js` データ取得と1時間ごとの条件 / `src/judge.js` 判定 / `src/lure.js` ルアーの助言 / `src/log.js` 釣果の記録ページ / `src/store.js` 釣果の保存とバックアップ / `src/app.js` 画面
 
 ## 更新のしかた
 
@@ -25,6 +25,10 @@ npm test
 ```bash
 git config core.hooksPath .githooks
 ```
+
+## 釣果の記録
+
+`#/log`。記録と写真は見ている人のブラウザの中（IndexedDB）だけに保存し、どこにも送らない。天気・潮は日時と釣り場から自動で付き、取得できなければ次に開いた時に付け直す。ファイルへの書き出しと読み込みができる。判定（◎○△×）にはまだ使っていない。
 
 ## 釣り場を追加する
 

@@ -3,6 +3,8 @@ const HOUR = 3600e3;
 const toMs = (key) => Date.parse(`${key}:00+09:00`);
 const toKey = (ms) => new Date(ms + 9 * HOUR).toISOString().slice(0, 16);
 
+/** 日本時間の今を分まで "YYYY-MM-DDTHH:MM" で返す。 */
+export const minuteNow = () => toKey(Date.now());
 export const nowKey = () => `${toKey(Date.now()).slice(0, 13)}:00`;
 
 async function getJson(url) {
@@ -11,12 +13,29 @@ async function getJson(url) {
   return res.json();
 }
 
+const HOURLY = 'temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m';
+
+/** 過ぎた日時の条件を1時間ぶん返す。天気が取れなければ null。 */
+export async function fetchPast({ lat, lon }, key, tides) {
+  const date = key.slice(0, 10);
+  // 予報の取得先は約3か月前まで。それより前は過去データの取得先を使う
+  const old = Date.now() - toMs(key) > 80 * 24 * HOUR;
+  const base = old ? 'https://archive-api.open-meteo.com/v1/archive' : 'https://api.open-meteo.com/v1/forecast';
+  const common = `latitude=${lat}&longitude=${lon}&timezone=Asia%2FTokyo&start_date=${date}&end_date=${date}`;
+  const [weather, marine] = await Promise.allSettled([
+    getJson(`${base}?${common}&wind_speed_unit=ms&daily=sunrise,sunset&hourly=${HOURLY}`),
+    getJson(`https://marine-api.open-meteo.com/v1/marine?${common}&hourly=sea_surface_temperature,wave_height`),
+  ]);
+  if (weather.status !== 'fulfilled') return null;
+  return buildHours({ weather: weather.value, marine: marine.value ?? null }, tides).find((h) => h.key === key) ?? null;
+}
+
 /** 全釣り場の予報をまとめて取得し、渡した順の配列で返す。 */
 export async function fetchForecasts(spots) {
   const list = (k) => spots.map((s) => s[k]).join(',');
   const common = `latitude=${list('lat')}&longitude=${list('lon')}&timezone=Asia%2FTokyo&forecast_days=7`;
   const [weather, marine] = await Promise.allSettled([
-    getJson(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=ms&daily=sunrise,sunset&hourly=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m`),
+    getJson(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=ms&daily=sunrise,sunset&hourly=${HOURLY}`),
     getJson(`https://marine-api.open-meteo.com/v1/marine?${common}&hourly=sea_surface_temperature,wave_height`),
   ]);
   // 1地点だけの時は配列でなく単体で返ってくる

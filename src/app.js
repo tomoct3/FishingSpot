@@ -1,6 +1,7 @@
 import { judge, LEVELS, compass, outlook } from './judge.js';
 import { FIT, lureTips, termsIn } from './lure.js';
-import { buildHours, fetchForecasts, nowKey, tideName, weatherName } from './conditions.js';
+import { bindLog, caughtMonths, fillConditions, initLog, refreshLog, showLog, spotCatches } from './log.js';
+import { buildHours, fetchForecasts, minuteNow, nowKey, tideName, weatherName } from './conditions.js';
 
 const $ = (id) => document.getElementById(id);
 // index.html が app.js に付けた番号を、データの読み込みにも付ける(scripts/stamp.mjs)
@@ -152,15 +153,20 @@ function renderConditions() {
     <div><dt>${k}</dt><dd>${v}${dir == null ? '' : `<svg class="arrow" viewBox="0 0 20 20" aria-hidden="true" style="transform:rotate(${dir + 180}deg)"><path d="M10 2 L15 17 L10 13.5 L5 17 Z"/></svg>`}</dd><dd class="sub">${sub}</dd></div>`).join('')}</dl>`;
 }
 
+function renderCatches() {
+  $('catches').innerHTML = spotCatches(state.spot, state.species);
+}
+
 function renderCalendar() {
+  const mine = Object.fromEntries(state.spot.species.map((id) => [id, caughtMonths(state.spot.id, id)]));
   const month = Number(nowKey().slice(5, 7));
   $('calendar').innerHTML = `<h2>時期ごとに釣れるもの</h2>
     <div class="scroll"><table><thead><tr><th scope="col">魚種</th>${Array.from({ length: 12 }, (_, i) => `<th scope="col" class="${i + 1 === month ? 'now' : ''}">${i + 1}月</th>`).join('')}<th scope="col">釣れる根拠</th></tr></thead>
     <tbody>${state.spot.species.map((id) => {
     const s = state.all[id];
-    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span></td>`).join('')}<td class="ev">${evidence(id)}</td></tr>`;
+    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span>${mine[id].includes(i + 1) ? '<span class="hit" role="img" aria-label="自分が釣った月"></span>' : ''}</td>`).join('')}<td class="ev">${evidence(id)}</td></tr>`;
   }).join('')}</tbody></table></div>
-    <p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}</p>
+    <p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}${Object.values(mine).some((m) => m.length) ? '<span><i class="hit"></i>自分が釣った月</span>' : ''}</p>
     <p class="fine">この釣り場に限った月別の記録は見つかっていないため、時期は周辺や県の情報と一般的な傾向から置いた目安です。</p>`;
 }
 
@@ -199,7 +205,7 @@ function renderAbout() {
 }
 
 function render() {
-  renderSpecies(); renderVerdict(); renderTimeline(); renderConditions(); renderCalendar(); renderHowto();
+  renderSpecies(); renderVerdict(); renderTimeline(); renderConditions(); renderCatches(); renderCalendar(); renderHowto();
 }
 
 const shortName = (id) => state.all[id].name.replace(/（.*/, '');
@@ -286,15 +292,19 @@ async function loadConditions() {
 
 /** URLの # 以降で画面を切り替える。 #/ は一覧、 #/釣り場/魚/日時 は詳細。 */
 function route() {
-  const [, id, species, key] = location.hash.split('/');
+  const [, id, ...rest] = location.hash.split('/');
+  const [species, key] = rest;
   const spot = state.spots.find((s) => s.id === id);
-  $('list-view').hidden = Boolean(spot);
-  $('spot-view').hidden = !spot;
-  const listLink = document.querySelector('.bar-links a');
-  if (spot) listLink.removeAttribute('aria-current');
-  else listLink.setAttribute('aria-current', 'page');
-  document.title = spot ? `${spot.name} | FishingSpot` : 'FishingSpot';
-  if (!spot) { state.spot = null; renderList(); return; }
+  const view = spot ? 'spot' : id === 'log' ? 'log' : 'list';
+  for (const v of ['list', 'log', 'spot']) $(`${v}-view`).hidden = v !== view;
+  for (const a of document.querySelectorAll('.bar-links a')) {
+    if (a.dataset.view === view) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+  document.title = spot ? `${spot.name} | FishingSpot` : view === 'log' ? '釣果の記録 | FishingSpot' : 'FishingSpot';
+  state.spot = spot ?? null;
+  if (view === 'log') { showLog(rest); return; }
+  if (view === 'list') { renderList(); return; }
 
   const { hours = [], tides = null } = state.data[spot.id] ?? {};
   Object.assign(state, { spot, hours, tides });
@@ -310,7 +320,7 @@ function route() {
 
 document.addEventListener('click', (e) => {
   // 一覧へ移る時は先頭から見せる(「戻る」の時はブラウザが元の位置に戻す)
-  if (e.target.closest('a[href="#/"]')) { window.scrollTo(0, 0); return; }
+  if (e.target.closest('a[href="#/"], a[href="#/log"]')) { window.scrollTo(0, 0); return; }
   const el = e.target.closest('button');
   if (!el) return;
   const { species, date, key, listDate, filter, top } = el.dataset;
@@ -347,7 +357,7 @@ document.addEventListener('click', (e) => {
   if (date || (el.classList.contains('link') && key)) showSelectedHour();
 });
 $('fish-filter').addEventListener('change', (e) => { state.filter = e.target.value; renderList(); });
-window.addEventListener('hashchange', () => { route(); if (state.spot) window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { route(); if (state.spot || /^#\/log\/./.test(location.hash)) window.scrollTo(0, 0); });
 
 try {
   const ids = await json('data/spots/index.json');
@@ -355,9 +365,17 @@ try {
     Promise.all(ids.map((id) => json(`data/spots/${id}.json`))),
     json('data/species.json'),
   ]);
+  await initLog({
+    spots: state.spots, all: state.all, minuteNow,
+    tides: (spotId) => state.data[spotId]?.tides ?? null,
+    refresh: () => { if (state.spot) renderCatches(); else if (!$('log-view').hidden) refreshLog(); },
+  });
+  bindLog();
   route();
   await loadConditions();
-  route();
+  // 釣果の入力中に描き直すと、入力した内容が消えてしまう
+  if ($('log-view').hidden) route();
+  fillConditions().catch(console.error);
 } catch (err) {
   console.error(err);
   for (const id of ['notice', 'list-notice']) {

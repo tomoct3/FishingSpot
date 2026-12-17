@@ -10,8 +10,8 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=e9a07f5238">
-  <script type="importmap">{"imports":{"./src/conditions.js":"./src/conditions.js?v=e9a07f5238","./src/judge.js":"./src/judge.js?v=e9a07f5238","./src/lure.js":"./src/lure.js?v=e9a07f5238"}}</script>
+  <link rel="stylesheet" href="style.css?v=5ff963fefc">
+  <script type="importmap">{"imports":{"./src/conditions.js":"./src/conditions.js?v=5ff963fefc","./src/judge.js":"./src/judge.js?v=5ff963fefc","./src/log.js":"./src/log.js?v=5ff963fefc","./src/lure.js":"./src/lure.js?v=5ff963fefc","./src/store.js":"./src/store.js?v=5ff963fefc"}}</script>
 </head>
 <body>
   <div id="list-view">
@@ -25,6 +25,7 @@
       <div id="list" aria-live="polite"></div>
     </main>
   </div>
+  <div id="log-view" hidden></div>
   <div id="spot-view" hidden>
   <header class="spot">
     <div class="aerial" id="aerial" role="img" aria-label="釣り場の航空写真"></div>
@@ -46,6 +47,7 @@
       <p class="fine">曲線は潮位（cm）、記号はその時間の見込み、数字は風速（m）です。</p>
     </section>
     <section id="conditions" hidden></section>
+    <section id="catches"></section>
     <section id="calendar"></section>
     <section id="howto"></section>
     <section id="about"></section>
@@ -54,9 +56,10 @@
   <footer class="bar">
     <nav class="bar-links" aria-label="ページの移動">
       <button type="button" data-top>先頭へ</button>
-      <a href="#/">一覧</a>
+      <a href="#/" data-view="list">一覧</a>
+      <a href="#/log" data-view="log">釣果</a>
     </nav>
   </footer>
-  <script type="module" src="src/app.js?v=e9a07f5238"></script>
+  <script type="module" src="src/app.js?v=5ff963fefc"></script>
 </body>
 </html>

@@ -24,6 +24,50 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .fine { font-size: .82rem; color: var(--sub); margin-top: 10px; }
 .link { padding: 0; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
 
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 18px; border: 1px solid var(--ink); border-radius: 8px; background: var(--panel); color: var(--ink); font-weight: 700; text-decoration: none; cursor: pointer; }
+.button:hover { background: var(--tide-fill); }
+.button:focus-within { outline: 3px solid var(--t2); outline-offset: 2px; }
+.button.main, .list-head .button { background: var(--t3); border-color: var(--t3); color: var(--on); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 16px; }
+.actions + p { margin-top: 20px; }
+
+.catches { list-style: none; padding: 0; margin: 16px 0 0; }
+.catches li { border-top: 1px solid var(--line); }
+.catch { display: flex; gap: 14px; padding: 14px 0; text-decoration: none; }
+.catch:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.catch img { flex: none; width: 92px; height: 92px; object-fit: cover; border-radius: 8px; }
+.catch > span { min-width: 0; overflow-wrap: anywhere; }
+.catch > span > * { display: block; }
+.catch .memo { white-space: pre-line; }
+.catch .sub { font-size: .82rem; color: var(--sub); }
+
+.log-form { display: grid; gap: 20px; max-width: 34em; }
+.log-form > label, .pair > label { display: grid; gap: 6px; font-weight: 700; min-width: 0; }
+.log-form .label { font-weight: 700; margin-bottom: 6px; }
+.log-form :is(input:not([type=radio], [type=file]), select, textarea) { font: inherit; font-weight: 400; color: inherit; background: var(--panel); border: 1px solid var(--sub); border-radius: 8px; padding: 10px 12px; min-height: 48px; width: 100%; min-width: 0; -webkit-appearance: none; appearance: none; }
+.log-form select:not([type=radio], [type=file]) { padding-right: 40px; background-color: var(--panel); background-repeat: no-repeat; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: right 21px center, right 15px center; background-size: 6px 6px; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -10px; }
+.picks:empty { display: none; }
+.picks button { min-height: 44px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.picks button[aria-pressed=true] { border: 2px solid var(--ink); font-weight: 700; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.choice { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choice legend { font-weight: 700; padding: 0; margin-bottom: 6px; }
+.choice label { position: relative; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.choice span { display: grid; place-items: center; min-height: 48px; border: 1px solid var(--sub); border-radius: 8px; background: var(--panel); }
+.choice input:checked + span { background: var(--t3); border-color: var(--t3); color: var(--on); font-weight: 700; }
+.choice input:focus-visible + span { outline: 3px solid var(--t2); outline-offset: 2px; }
+.photos { display: flex; flex-wrap: wrap; gap: 12px; }
+.photos:not(:empty) { margin-bottom: 12px; }
+.photos figure { margin: 0; display: grid; justify-items: center; }
+.photos img { width: 100px; height: 100px; object-fit: cover; border-radius: 8px; }
+.photos button { min-height: 44px; padding: 0 12px; }
+.remove { color: var(--danger); min-height: 44px; }
+.hit { display: block; width: 8px; height: 8px; margin: 3px auto 0; border-radius: 50%; background: var(--danger); }
+.legend i.hit { width: 8px; margin: 0; }
+
 .spot { display: grid; }
 .aerial { position: relative; height: 230px; overflow: hidden; background: #3f6f74; }
 .aerial img { position: absolute; width: 256px; height: 256px; max-width: none; }
