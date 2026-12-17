@@ -30,6 +30,15 @@ git config core.hooksPath .githooks
 
 `#/log`。記録と写真は見ている人のブラウザの中（IndexedDB）だけに保存し、どこにも送らない。天気・潮は日時と釣り場から自動で付き、取得できなければ次に開いた時に付け直す。ファイルへの書き出しと読み込みができる。判定（◎○△×）にはまだ使っていない。
 
+## 3D表示(試作)
+
+田戸港だけ。`"model": true` の釣り場に「3Dで見る」ボタンが出て、押した時だけ読み込む。
+
+- `scripts/build-3d.py` Blenderで動かし、国土地理院の標高(1m)と航空写真の色から `models/*.glb` を作る。`blender/*.blend` も書き出す(公開しない。開いて見る用)
+- `src/scene.js` 海・空・風・魚の動き / `src/view3d.js` 時刻のつまみなどの画面
+- `vendor/three.js` three.js(MIT)から使う部分だけをesbuildでまとめた物
+- 海面の高さは、潮位に `tideStation.datum`(潮位表基準面の標高。気象庁の地点一覧から)を足したもの。海の中・敷石の高さ・魚の大きさと居場所は演出
+
 ## 釣り場を追加する
 
 1. `shimokamagari-east.json` を写して作り、`index.json` に id を足す

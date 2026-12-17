@@ -10,8 +10,8 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=5ff963fefc">
-  <script type="importmap">{"imports":{"./src/conditions.js":"./src/conditions.js?v=5ff963fefc","./src/judge.js":"./src/judge.js?v=5ff963fefc","./src/log.js":"./src/log.js?v=5ff963fefc","./src/lure.js":"./src/lure.js?v=5ff963fefc","./src/store.js":"./src/store.js?v=5ff963fefc"}}</script>
+  <link rel="stylesheet" href="style.css?v=b59de21538">
+  <script type="importmap">{"imports":{"./src/conditions.js":"./src/conditions.js?v=b59de21538","./src/judge.js":"./src/judge.js?v=b59de21538","./src/log.js":"./src/log.js?v=b59de21538","./src/lure.js":"./src/lure.js?v=b59de21538","./src/scene.js":"./src/scene.js?v=b59de21538","./src/store.js":"./src/store.js?v=b59de21538","./src/view3d.js":"./src/view3d.js?v=b59de21538","./vendor/three.js":"./vendor/three.js?v=b59de21538"}}</script>
 </head>
 <body>
   <div id="list-view">
@@ -53,6 +53,22 @@
     <section id="about"></section>
   </main>
   </div>
+  <dialog id="view3d" class="view3d" aria-labelledby="v3-time">
+    <canvas id="v3-canvas" aria-label="釣り場の3D表示。ドラッグで回転、つまむ操作で拡大できます"></canvas>
+    <div id="v3-labels" class="v3-labels" aria-hidden="true"></div>
+    <div class="v3-top">
+      <strong id="v3-time"></strong>
+      <button type="button" class="button" data-v3="close">閉じる</button>
+      <div id="v3-info" class="v3-info"></div>
+      <div id="v3-danger" class="v3-danger"></div>
+    </div>
+    <div class="v3-bottom">
+      <div id="v3-fish" class="v3-fish"></div>
+      <div class="v3-time"><button type="button" class="button" data-v3="play" aria-pressed="false">時間を進める</button>
+        <input type="range" id="v3-range" min="0" step="0.05" aria-label="時刻"></div>
+      <p class="v3-note"><span id="v3-load"></span>◎は跳ね、○は顔を出し、△は水面の下にいます。魚の大きさ・居場所と海の中は演出です。地形: <a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>を加工</p>
+    </div>
+  </dialog>
   <footer class="bar">
     <nav class="bar-links" aria-label="ページの移動">
       <button type="button" data-top>先頭へ</button>
@@ -60,6 +76,6 @@
       <a href="#/log" data-view="log">釣果</a>
     </nav>
   </footer>
-  <script type="module" src="src/app.js?v=5ff963fefc"></script>
+  <script type="module" src="src/app.js?v=b59de21538"></script>
 </body>
 </html>

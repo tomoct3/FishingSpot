@@ -44,7 +44,7 @@ function renderSpot() {
     const ty = Math.floor(y) + dy;
     tiles.push(`<img alt="" src="https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${z}/${tx}/${ty}.jpg" style="left:calc(50% + ${Math.round((tx - x) * 256)}px);top:calc(50% + ${Math.round((ty - y) * 256)}px)">`);
   }
-  $('aerial').innerHTML = `${tiles.join('')}<span class="pin"></span><a class="credit" href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>`;
+  $('aerial').innerHTML = `${tiles.join('')}<span class="pin"></span><a class="credit" href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>${spot.model ? '<button type="button" class="button open3d" data-open3d>3Dで見る</button>' : ''}`;
 }
 
 function renderSpecies() {
@@ -323,7 +323,8 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('a[href="#/"], a[href="#/log"]')) { window.scrollTo(0, 0); return; }
   const el = e.target.closest('button');
   if (!el) return;
-  const { species, date, key, listDate, filter, top } = el.dataset;
+  const { species, date, key, listDate, filter, top, open3d } = el.dataset;
+  if (open3d !== undefined) { open3D(el); return; }
   if (top !== undefined) {
     // 端末で「視差効果を減らす」を選んでいる人には、動かさずに移す
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -356,6 +357,25 @@ document.addEventListener('click', (e) => {
   document.querySelector(attr)?.focus({ preventScroll: true });
   if (date || (el.classList.contains('link') && key)) showSelectedHour();
 });
+/** 3D表示は重いので、押された時に初めて読み込む。 */
+async function open3D(button) {
+  const date = (selected() ?? state.hours[0])?.date;
+  const hours = state.hours.filter((h) => h.date === date);
+  if (!hours.length) { button.textContent = '天気の読み込み後に使えます'; return; }
+  button.disabled = true;
+  button.textContent = '読み込み中…';
+  const pressed = performance.now();
+  try {
+    const { openView } = await import('./view3d.js');
+    await openView({ spot: state.spot, names: Object.fromEntries(state.spot.species.map((id) => [id, shortName(id)])), hours, start: Math.max(0, hours.findIndex((h) => h.key === state.key)), rate: (id, h) => rate(h, id), title: dayLabel(date), version, pressed });
+    button.textContent = '3Dで見る';
+  } catch (err) {
+    console.error(err);
+    button.textContent = '3Dを表示できませんでした';
+  }
+  button.disabled = false;
+}
+
 $('fish-filter').addEventListener('change', (e) => { state.filter = e.target.value; renderList(); });
 window.addEventListener('hashchange', () => { route(); if (state.spot || /^#\/log\/./.test(location.hash)) window.scrollTo(0, 0); });
 
