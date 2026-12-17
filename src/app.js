@@ -1,3 +1,4 @@
+import './update.js';
 import { judge, LEVELS, compass, outlook } from './judge.js';
 import { FIT, lureTips, termsIn } from './lure.js';
 import { bindLog, caughtMonths, fillConditions, initLog, refreshLog, showLog, spotCatches } from './log.js';

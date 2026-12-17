@@ -239,3 +239,5 @@ body { padding-bottom: calc(44px + var(--bar-inset)); }
   .big { flex-direction: column; align-self: start; padding: 28px 16px; }
   .big span { font-size: 6.5rem; }
 }
+.update { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 16px; background: var(--band); font-weight: 700; }
+body:has(.update:not([hidden])) { padding-bottom: calc(120px + var(--bar-inset)); }
