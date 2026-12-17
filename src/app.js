@@ -256,6 +256,11 @@ function renderList() {
     <p class="fine">その日のうちで、いちばん見込みのある時間の記号です。見込みが同じなら明るい時間を優先しています。空欄は、その釣り場の対象に入れていない魚です。</p>`;
 }
 
+function showSelectedHour() {
+  const el = $('chart').querySelector('[aria-pressed="true"]');
+  if (el) $('scroll').scrollLeft = el.offsetLeft - $('scroll').clientWidth / 2 + el.offsetWidth / 2;
+}
+
 const missingText = () => `${state.missing.join('・')}のデータを取得できませんでした。時間をおいて再読み込みしてください。`;
 
 async function loadConditions() {
