@@ -7,8 +7,8 @@ const toKey = (ms) => new Date(ms + 9 * HOUR).toISOString().slice(0, 16);
 export const minuteNow = () => toKey(Date.now());
 export const nowKey = () => `${toKey(Date.now()).slice(0, 13)}:00`;
 
-async function getJson(url) {
-  const res = await fetch(url);
+async function getJson(url, options) {
+  const res = await fetch(url, options);
   if (!res.ok) throw new Error(`${res.status} ${url}`);
   return res.json();
 }
@@ -31,12 +31,13 @@ export async function fetchPast({ lat, lon }, key, tides) {
 }
 
 /** 全釣り場の予報をまとめて取得し、渡した順の配列で返す。 */
-export async function fetchForecasts(spots) {
+/** options は fetch にそのまま渡す(取り直しの時の待ち時間の上限など)。 */
+export async function fetchForecasts(spots, options) {
   const list = (k) => spots.map((s) => s[k]).join(',');
   const common = `latitude=${list('lat')}&longitude=${list('lon')}&timezone=Asia%2FTokyo&forecast_days=7`;
   const [weather, marine] = await Promise.allSettled([
-    getJson(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=ms&daily=sunrise,sunset&hourly=${HOURLY}`),
-    getJson(`https://marine-api.open-meteo.com/v1/marine?${common}&hourly=sea_surface_temperature,wave_height`),
+    getJson(`https://api.open-meteo.com/v1/forecast?${common}&wind_speed_unit=ms&daily=sunrise,sunset&hourly=${HOURLY}`, options),
+    getJson(`https://marine-api.open-meteo.com/v1/marine?${common}&hourly=sea_surface_temperature,wave_height`, options),
   ]);
   // 1地点だけの時は配列でなく単体で返ってくる
   const at = (result, i) => (result.status === 'fulfilled' ? [].concat(result.value)[i] : null) ?? null;

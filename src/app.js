@@ -272,23 +272,57 @@ function showSelectedHour() {
 
 const missingText = () => `${state.missing.join('・')}のデータを取得できませんでした。時間をおいて再読み込みしてください。`;
 
-async function loadConditions() {
+// 天気・海況を最後に全部取れた時刻と、最後に取りに行った時刻(ms)
+let fetchedAt = 0;
+let triedAt = 0;
+let fetching = false;
+
+/** 天気・海況・潮位を取る。again(取り直し)の時は、天気か海況が1か所でも取れなければ何も変えずに false を返す。 */
+async function loadConditions(again = false) {
+  // no-cache: ブラウザに残った前の答えを使わず、新しい予報を取りに行く
+  const options = again ? { cache: 'no-cache', signal: AbortSignal.timeout(20e3) } : { cache: 'no-cache' };
   const ids = [...new Set(state.spots.map((s) => s.tideStation.id))];
   const [forecasts, tides] = await Promise.all([
-    fetchForecasts(state.spots),
-    Promise.all(ids.map((id) => json(`data/tides/${id}.json`).catch(() => null))),
+    fetchForecasts(state.spots, options),
+    Promise.all(ids.map((id) => json(`data/tides/${id}.json`, options).catch(() => null))),
   ]);
+  const complete = forecasts.every((f) => f.weather && f.marine);
+  if (again && !complete) return false;
   const today = nowKey().slice(0, 10);
   state.spots.forEach((spot, i) => {
-    const tide = tides[ids.indexOf(spot.tideStation.id)];
+    // 潮位の表は手元の固定データ。読めなかった時は前の分を使い続ける
+    const tide = tides[ids.indexOf(spot.tideStation.id)] ?? state.data[spot.id]?.tides ?? null;
     state.data[spot.id] = { tides: tide, hours: buildHours(forecasts[i], tide) };
   });
   state.missing = [
     forecasts.some((f) => !f.weather) && '天気',
     forecasts.some((f) => !f.marine) && '水温と波',
-    tides.some((t) => !t?.days[today]) && '潮位',
+    state.spots.some((s) => !state.data[s.id].tides?.days[today]) && '潮位',
   ].filter(Boolean);
   state.loaded = true;
+  if (complete) fetchedAt = Date.now();
+  return true;
+}
+
+// 釣果の入力中に描き直すと、入力した内容が消えてしまう。釣果の画面は予報を出さないので、次の画面移動で新しい分が出る
+const redraw = () => { if ($('log-view').hidden) route(); };
+
+/**
+ * ホーム画面のアプリは裏で開いたままになりやすい。戻ってきた時、最後に取ってから30分たっていれば取り直す。
+ * 開いたまま定期的には取りに行かない。取れていない物がある時は、30分を待たずに次に戻った時に試す(続けて試すのは1分おき)。
+ */
+async function refreshConditions() {
+  const due = state.missing.length ? 0 : 30 * 60e3;
+  if (!state.loaded || fetching || document.hidden || Date.now() - fetchedAt < due || Date.now() - triedAt < 60e3) return;
+  fetching = true;
+  triedAt = Date.now();
+  try {
+    if (await loadConditions(true)) { redraw(); fillConditions().catch(console.error); }
+  } catch (err) {
+    console.error(err); // 電波がない時などは、今の天気をそのまま出しておく
+  } finally {
+    fetching = false;
+  }
 }
 
 /** 釣り場と魚のデータ。電波が弱い所でも記録を見たり書いたりできるよう、前回の分を端末に残しておき、読めない時に使う。 */
@@ -408,9 +442,10 @@ try {
   bindLog();
   route();
   await loadConditions();
-  // 釣果の入力中に描き直すと、入力した内容が消えてしまう
-  if ($('log-view').hidden) route();
+  redraw();
   fillConditions().catch(console.error);
+  document.addEventListener('visibilitychange', refreshConditions);
+  window.addEventListener('pageshow', refreshConditions);
 } catch (err) {
   console.error(err);
   for (const id of ['notice', 'list-notice']) {
