@@ -155,10 +155,23 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
   scene.fog = new Fog(0xffffff, 130, 520); // 地形データの端を遠くのかすみに溶け込ませる
   const camera = new PerspectiveCamera(48, 1, 1, 2200);
   // 指の操作は rig に受け、camera はそれを写す。水平近くまで下げた後もさらに動かすと、その場で空を見上げる
-  const LOWEST = 86 * RAD;
+  // 見上げは指の動きの範囲を広く取り、始めはゆっくり、上ほど速く傾ける(少しのドラッグで空ばかりにならないように)
+  const LOWEST = 86 * RAD, LIFT = 90 * RAD, TILT = 62 * RAD;
+  const lookUp = (over) => TILT * (over / LIFT) ** 2;
   const rig = new PerspectiveCamera(48, 1, 1, 2200);
   const controls = new OrbitControls(rig, canvas);
-  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 230, maxPolarAngle: LOWEST + 62 * RAD, enablePan: false });
+  Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 14, maxDistance: 230, maxPolarAngle: LOWEST + LIFT, enablePan: false });
+  // 横の回転も、ひと続きのドラッグの始めは半分の速さで回し、60度ぶん動かすまでに元の速さへ戻す
+  let swept = 0;
+  controls.addEventListener('start', () => { swept = 0; });
+  const turn = controls._rotateLeft.bind(controls);
+  const EASE = 60 * RAD;
+  const eased = (x) => (x < EASE ? 0.5 * x + (0.25 * x * x) / EASE : x - 0.25 * EASE); // 速さ 0.5→1 を積み上げた角度
+  controls._rotateLeft = (angle) => {
+    const from = swept;
+    swept += Math.abs(angle);
+    turn(Math.sign(angle) * (eased(swept) - eased(from)));
+  };
 
   const sky = makeSky();
   const sea = makeSea();
@@ -483,7 +496,7 @@ export async function startScene({ canvas, labels, spot, names, hours, rate, ver
     camera.position.copy(rig.position);
     if (over) camera.position.sub(controls.target).setFromSphericalCoords(controls.getDistance(), LOWEST, controls.getAzimuthalAngle()).add(controls.target);
     camera.lookAt(controls.target);
-    camera.rotateX(over);
+    camera.rotateX(lookUp(over));
     sky.position.copy(camera.position);
     moveFish(clock, dt);
     if (afloat) { afloat.position.y = now.tide + Math.sin(clock * 1.3) * now.amp * 0.15; }
