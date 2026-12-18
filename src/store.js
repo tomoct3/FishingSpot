@@ -60,9 +60,10 @@ const toDataUrl = (blob) => new Promise((resolve, reject) => {
   reader.readAsDataURL(blob);
 });
 
-export async function exportFile(records) {
-  const catches = await Promise.all(records.map(async (r) => ({ ...r, photos: await Promise.all(r.photos.map(toDataUrl)) })));
-  return new Blob([JSON.stringify({ app: 'FishingSpot', version: 1, catches })], { type: 'application/json' });
+/** 書き出す。owner は書き出した人(名前と、端末ごとの見分け用の番号)。 */
+export async function exportFile(records, owner) {
+  const catches = await Promise.all(records.map(async ({ owner: _, ...r }) => ({ ...r, photos: await Promise.all(r.photos.map(toDataUrl)) })));
+  return new Blob([JSON.stringify({ app: 'FishingSpot', version: 2, owner, catches })], { type: 'application/json' });
 }
 
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -76,11 +77,14 @@ export function cleanCond(c) {
   return out.weatherCode == null || out.wind == null ? null : out;
 }
 
-/** バックアップの中身を確かめ、使える項目だけにする。写真は data URL のまま返す。 */
+const parseOwner = (o) => (o && typeof o.id === 'string' && o.id && typeof o.name === 'string'
+  ? { id: o.id.slice(0, 64), name: o.name.trim().slice(0, 20) || '名前なし' } : null);
+
+/** バックアップの中身を確かめ、使える項目だけにする。写真は data URL のまま返す。名前のない古いファイルは owner が null。 */
 export function parseBackup(json) {
   const data = JSON.parse(json);
   if (data?.app !== 'FishingSpot' || !Array.isArray(data.catches)) throw new Error('FishingSpotのバックアップではありません');
-  return data.catches.filter((r) => r && typeof r.id === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.at)).map((r) => ({
+  return { owner: parseOwner(data.owner), catches: data.catches.filter((r) => r && typeof r.id === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.at)).map((r) => ({
     id: r.id.slice(0, 64),
     at: r.at,
     spotId: text(r.spotId, 64),
@@ -96,22 +100,36 @@ export function parseBackup(json) {
     cond: cleanCond(r.cond),
     updatedAt: positive(r.updatedAt) ?? 0,
     photos: (Array.isArray(r.photos) ? r.photos : []).filter((p) => typeof p === 'string' && p.startsWith('data:image/jpeg;base64,')).slice(0, 4),
-  }));
+  })) };
 }
 
-/** 同じ記録があれば新しいほうを残す。取り込んだ件数を返す。途中で失敗したら、そこまでの件数を err.added に入れる。 */
-export async function importBackup(json) {
+/**
+ * 読み込む。owner が null なら自分の記録として足し、同じ記録は新しいほうを残す。
+ * owner があれば仲間の記録として、その人の記録をファイルの内容に入れ替える(ファイルにない記録は消す)。
+ * 持ち主の違う記録は上書きしない。{ added, removed } を返す。途中で失敗したら、そこまでの件数を err.added に入れる。
+ */
+export async function importBackup({ catches }, owner = null) {
   const current = new Map((await loadCatches()).map((r) => [r.id, r]));
+  const whose = (r) => r?.owner?.id ?? null;
   let added = 0;
-  for (const r of parseBackup(json)) {
-    if ((current.get(r.id)?.updatedAt ?? -1) >= r.updatedAt) continue;
-    try {
+  let removed = 0;
+  try {
+    for (const r of catches) {
+      const now = current.get(r.id);
+      if (now && whose(now) !== (owner?.id ?? null)) continue;
+      if ((now?.updatedAt ?? -1) >= r.updatedAt && now?.owner?.name === owner?.name) continue;
       const photos = await Promise.all(r.photos.map(async (p) => (await fetch(p)).blob()));
-      await saveCatch({ ...r, photos });
-    } catch (cause) { throw Object.assign(new Error('途中で止まりました', { cause }), { added }); }
-    added += 1;
-  }
-  return added;
+      await saveCatch(owner ? { ...r, photos, owner } : { ...r, photos });
+      if (!now || now.updatedAt < r.updatedAt) added += 1;
+    }
+    if (owner) {
+      const kept = new Set(catches.map((r) => r.id));
+      for (const r of current.values()) {
+        if (whose(r) === owner.id && !kept.has(r.id)) { await removeCatch(r.id); removed += 1; }
+      }
+    }
+  } catch (cause) { throw Object.assign(new Error('途中で止まりました', { cause }), { added }); }
+  return { added, removed };
 }
 
 /** 写真を縮小して保存用にする。描き直すので、写真に埋め込まれた撮影場所などの情報は残らない。 */
@@ -138,7 +156,15 @@ export function summarize(records) {
   const hits = records.filter((r) => r.caught);
   const conds = hits.map((r) => r.cond).filter(Boolean);
   const moving = conds.filter((c) => c.flow != null && c.flow >= 12);
+  // 同じ日に同じ場所で付けた記録は、何人分・何件あっても1回の釣行と数える
+  const trips = new Map();
+  for (const r of records) {
+    const key = `${r.at.slice(0, 10)}|${r.spotId || r.place}`;
+    trips.set(key, trips.get(key) || r.caught);
+  }
   return {
+    trips: trips.size,
+    tripHits: [...trips.values()].filter(Boolean).length,
     tries: records.length,
     hits: hits.length,
     total: hits.reduce((n, r) => n + (r.count ?? 1), 0),

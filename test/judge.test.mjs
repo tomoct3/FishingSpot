@@ -111,9 +111,21 @@ test('釣果のまとめ: 釣れなかった記録も数え、条件は釣れた
   assert.deepEqual([s.tries, s.hits, s.total, s.maxSize], [3, 2, 4, 18]);
   assert.deepEqual([s.seaTemp, s.rising, s.falling, s.months], [[17, 19], 1, 1, [12, 11]]);
 });
+test('釣果のまとめ: 同じ日・同じ場所の記録は、何人分あっても1回の釣行と数える', () => {
+  const r = (at, spotId, caught, owner) => ({ at, spotId, place: '', caught, count: null, size: null, cond: null, owner });
+  const s = summarize([
+    r('2026-12-01T06:00', 'a', false), r('2026-12-01T18:00', 'a', true, { id: 'x', name: '仲間' }),
+    r('2026-12-01T07:00', 'b', false, { id: 'x', name: '仲間' }), r('2026-12-02T07:00', 'a', false),
+  ]);
+  assert.deepEqual([s.tries, s.hits, s.trips, s.tripHits], [4, 1, 3, 1]);
+});
 test('バックアップ: 別のファイルは断り、おかしな項目は捨てる', () => {
   assert.throws(() => parseBackup('{"a":1}'));
-  const [r, ...rest] = parseBackup(JSON.stringify({ app: 'FishingSpot', version: 1, catches: [
+  const old = parseBackup(JSON.stringify({ app: 'FishingSpot', version: 1, catches: [] }));
+  assert.equal(old.owner, null);
+  assert.deepEqual(parseBackup(JSON.stringify({ app: 'FishingSpot', version: 2, owner: { id: 'u1', name: '  たろう  ' }, catches: [] })).owner, { id: 'u1', name: 'たろう' });
+  assert.equal(parseBackup(JSON.stringify({ app: 'FishingSpot', version: 2, owner: { id: 5, name: '<b>' }, catches: [] })).owner, null);
+  const { catches: [r, ...rest] } = parseBackup(JSON.stringify({ app: 'FishingSpot', version: 1, catches: [
     { id: 'a', at: '2026-12-01T08:00', caught: true, count: -1, size: 'x', memo: 5, photos: ['data:text/html;base64,AA', 'data:image/jpeg;base64,AA'], cond: { wind: '<b>' } },
     { id: 'b', at: 'きのう' }, null,
   ] }));

@@ -165,9 +165,9 @@ function renderCalendar() {
     <div class="scroll"><table><thead><tr><th scope="col">魚種</th>${Array.from({ length: 12 }, (_, i) => `<th scope="col" class="${i + 1 === month ? 'now' : ''}">${i + 1}月</th>`).join('')}<th scope="col">釣れる根拠</th></tr></thead>
     <tbody>${state.spot.species.map((id) => {
     const s = state.all[id];
-    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span>${mine[id].includes(i + 1) ? '<span class="hit" role="img" aria-label="自分が釣った月"></span>' : ''}</td>`).join('')}<td class="ev">${evidence(id)}</td></tr>`;
+    return `<tr class="${id === state.species ? 'current' : ''}"><th scope="row"><button type="button" class="link" data-species="${id}">${s.name}</button></th>${s.months.map((m, i) => `<td class="${i + 1 === month ? 'now' : ''}"><span class="season s${m}" role="img" aria-label="${SEASON[m]}" title="${i + 1}月: ${SEASON[m]}"></span>${mine[id].includes(i + 1) ? '<span class="hit" role="img" aria-label="記録で釣れた月"></span>' : ''}</td>`).join('')}<td class="ev">${evidence(id)}</td></tr>`;
   }).join('')}</tbody></table></div>
-    <p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}${Object.values(mine).some((m) => m.length) ? '<span><i class="hit"></i>自分が釣った月</span>' : ''}</p>
+    <p class="legend">${[3, 2, 1].map((m) => `<span><i class="season s${m}"></i>${SEASON[m]}</span>`).join('')}${Object.values(mine).some((m) => m.length) ? '<span><i class="hit"></i>記録で釣れた月</span>' : ''}</p>
     <p class="fine">この釣り場に限った月別の記録は見つかっていないため、時期は周辺や県の情報と一般的な傾向から置いた目安です。</p>`;
 }
 

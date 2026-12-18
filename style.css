@@ -53,6 +53,12 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .picks:empty { display: none; }
 .picks button { min-height: 44px; max-width: 100%; padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .picks button[aria-pressed=true] { border: 2px solid var(--ink); font-weight: 700; }
+.picks.who { margin-top: 12px; }
+.catch .owner { font-size: .82rem; font-weight: 700; color: var(--sub); }
+.name-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.name-form label { display: grid; gap: 6px; font-weight: 700; flex: 1 1 12em; }
+.name-form input { font: inherit; font-weight: 400; color: inherit; background: var(--panel); border: 1px solid var(--sub); border-radius: 8px; padding: 10px 12px; min-height: 48px; width: 100%; }
+.friends { padding-left: 1.2em; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .choice { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choice legend { font-weight: 700; padding: 0; margin-bottom: 6px; }

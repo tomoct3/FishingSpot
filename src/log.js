@@ -1,7 +1,7 @@
 // 釣果の記録ページ。app.js から必要なもの(釣り場・魚・潮位など)を受け取って動く。
 import { fetchPast, nowKey, tideName, weatherName } from './conditions.js';
 import { compass } from './judge.js';
-import { addCond, cleanCond, exportFile, importBackup, loadCatches, loadDrafts, removeCatch, removeDraft, saveCatch, saveDraft, shrinkPhoto, summarize } from './store.js';
+import { addCond, cleanCond, exportFile, importBackup, loadCatches, parseBackup, loadDrafts, removeCatch, removeDraft, saveCatch, saveDraft, shrinkPhoto, summarize } from './store.js';
 
 const MAX_PHOTOS = 4;
 const LIGHT = { day: '日中', twilight: '朝夕', night: '夜' };
@@ -14,6 +14,27 @@ let drafts = new Map(); // 書きかけ。'new' か、直している記録の i
 let draftTimer;
 let form = null;
 let urls = [];
+let who = 'all'; // 見る記録: all 全員 / me 自分 / friends 仲間
+let pending = null; // 読み込む前に、誰の記録として入れるかを聞いているファイル
+let naming = false; // 名前を変えている途中か
+
+/** この端末の持ち主の名前と、見分け用の番号。書き出すファイルに入る。番号は名前を変えても変わらない。 */
+const readMe = () => {
+  try {
+    const me = JSON.parse(localStorage.getItem('me'));
+    return typeof me?.id === 'string' && typeof me.name === 'string' ? me : null;
+  } catch { return null; }
+};
+let me = readMe();
+const setMe = (value) => { me = value; localStorage.setItem('me', JSON.stringify(value)); };
+/** 仲間から読み込んだ記録には owner が付く。付いていない記録は自分の記録。 */
+const isMine = (r) => !r.owner || r.owner.id === me?.id;
+const mine = () => records.filter(isMine);
+const friends = () => [...new Map(records.filter((r) => !isMine(r)).map((r) => [r.owner.id, r.owner])).values()];
+const shown = (list) => list.filter((r) => who === 'all' || (who === 'me') === isMine(r));
+const whoButtons = () => (friends().length ? `<div class="picks who" role="group" aria-label="表示する記録">${[['all', '全員'], ['me', '自分'], ['friends', '仲間']]
+  .map(([v, label]) => `<button type="button" data-who="${v}" aria-pressed="${who === v}">${label}</button>`).join('')}</div>` : '');
+const whoLabel = () => (!friends().length ? '' : { all: '全員の記録', me: '自分の記録', friends: '仲間の記録' }[who]);
 const root = () => document.getElementById('log-view');
 const photoUrl = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
 const freeUrls = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; };
@@ -64,29 +85,32 @@ function condText(r) {
 }
 
 function card(r, withSpot) {
-  return `<li><a class="catch" href="#/log/edit/${encodeURIComponent(r.id)}">
+  // 仲間の記録はこの端末では直せないので、開けないようにする
+  const [open, close] = isMine(r) ? [`<a class="catch" href="#/log/edit/${encodeURIComponent(r.id)}">`, '</a>'] : ['<div class="catch">', '</div>'];
+  return `<li>${open}
     ${r.photos[0] ? `<img src="${photoUrl(r.photos[0])}" alt="${esc(fishName(r))}の写真" loading="lazy">` : ''}
     <span><strong>${esc(fishName(r))}　${result(r)}</strong>
+    ${isMine(r) ? '' : `<span class="owner">${esc(r.owner.name)}さんの記録</span>`}
     <span>${dateText(r.at)}${withSpot ? `　${esc(spotName(r))}` : ''}</span>
     ${r.method || r.bait ? `<span>${esc([r.method, r.bait].filter(Boolean).join('・'))}</span>` : ''}
     ${r.memo ? `<span class="memo">${esc(r.memo)}</span>` : ''}
-    <span class="sub">${condText(r)}</span></span></a></li>`;
+    <span class="sub">${condText(r)}</span></span>${close}</li>`;
 }
 
-/** 釣り場ページに出す、自分の釣果。 */
+/** 釣り場ページに出す釣果。仲間の記録があれば、全員・自分・仲間で切り替えられる。 */
 export function spotCatches(spot, speciesId) {
-  const here = records.filter((r) => r.spotId === spot.id);
-  const mine = here.filter((r) => r.species === speciesId);
-  const s = summarize(mine);
+  const here = shown(records).filter((r) => r.spotId === spot.id);
+  const target = here.filter((r) => r.species === speciesId);
+  const s = summarize(target);
   const name = ctx.all[speciesId].name;
   const span = ([a, b], digits, unit) => (a.toFixed(digits) === b.toFixed(digits) ? `${a.toFixed(digits)}${unit}` : `${a.toFixed(digits)}〜${b.toFixed(digits)}${unit}`);
   const found = s.conds >= 3 ? [
     s.seaTemp && `水温${span(s.seaTemp, 1, '℃')}`, s.wind && `風${span(s.wind, 0, 'm')}`,
     s.rising + s.falling > 0 && `上げ潮${s.rising}回・下げ潮${s.falling}回`,
   ].filter(Boolean).join('、') : '';
-  if (!available) return `<h2>ここでの自分の釣果</h2><p>${UNREADABLE}</p><p class="actions"><a href="#/log">釣果のページで読み込み直す</a></p>`;
-  return `<h2>ここでの自分の釣果</h2>
-    ${mine.length ? `<p><strong>${name}は${s.tries}回の記録のうち${s.hits}回釣れています。</strong>${s.hits ? `合計${s.total}匹${s.maxSize ? `、最大${s.maxSize}cm` : ''}。` : ''}</p>` : `<p>${name}の記録はまだありません。</p>`}
+  if (!available) return `<h2>ここでの釣果</h2><p>${UNREADABLE}</p><p class="actions"><a href="#/log">釣果のページで読み込み直す</a></p>`;
+  return `<h2>ここでの釣果</h2>${whoButtons()}
+    ${target.length ? `<p>${whoLabel() ? `${whoLabel()}で、` : ''}<strong>${name}は${s.trips}回の釣行のうち${s.tripHits}回釣れています。</strong>${s.hits ? `合計${s.total}匹${s.maxSize ? `、最大${s.maxSize}cm` : ''}。` : ''}</p>` : `<p>${name}の記録はまだありません。</p>`}
     ${found ? `<p>釣れた時の条件: ${found}</p>` : ''}
     ${here.length ? `<ul class="catches">${here.slice(0, 3).map((r) => card(r, false)).join('')}</ul>` : ''}
     <p class="actions"><a class="button" href="#/log/new/${spot.id}/${speciesId}">ここでの釣果を記録する</a>${here.length ? '<a href="#/log">すべての記録を見る</a>' : ''}</p>`;
@@ -95,31 +119,46 @@ export const caughtMonths = (spotId, speciesId) => summarize(records.filter((r) 
 
 const unsaved = () => {
   const last = Number(localStorage.getItem('backupAt') ?? 0);
-  return records.filter((r) => r.updatedAt > last).length;
+  return mine().filter((r) => r.updatedAt > last).length;
 };
 
 /** 直しかけの元になった記録が、その後変わっていないか。 */
 const current = (d) => records.some((r) => r.id === d.id && r.updatedAt === d.base.updatedAt);
 
+let note = ''; // 最後に出した知らせ。天気が後から付いて描き直しても消さない
 function renderRecords(message = '') {
+  note = message;
   form = null;
   freeUrls();
   const s = summarize(records);
   const left = unsaved();
+  const list = shown(records);
+  const others = friends();
   root().innerHTML = `<header class="list-head"><h1>釣果の記録</h1>${available ? '<a class="button" href="#/log/new">記録する</a>' : ''}</header>
     <main>
       <p class="notice" role="status" ${message || !available ? '' : 'hidden'}>${available ? esc(message) : `${UNREADABLE}プライベートブラウズを使っている場合は、通常の画面で開いてください。`}</p>
       ${available ? '' : '<p class="actions"><button type="button" class="button main" data-log="reload">もう一度読み込む</button></p>'}
       ${available ? [...drafts.values()].filter((d) => d.id === 'new' || current(d)).map((d) => `<p class="notice calm"><a href="#/log/${d.id === 'new' ? 'new' : `edit/${encodeURIComponent(d.id)}`}">${d.id === 'new' ? 'まだ保存していない、書きかけの釣果があります' : `${dateText(d.base.at)}の記録に、まだ保存していない変更があります`}（続きを書く）</a></p>`).join('') : ''}
-      ${records.length ? `<p>${s.tries}件の記録、うち釣れたのは${s.hits}件、合計${s.total}匹です。</p><ul class="catches">${records.map((r) => card(r, true)).join('')}</ul>`
+      ${pending ? `<div class="notice calm" role="status"><p>このファイルは「<strong>${esc(pending.data.owner.name)}</strong>」さんの記録です（${pending.data.catches.length}件）。</p>
+        <p class="actions"><button type="button" class="button main" data-log="as-friend">${esc(pending.data.owner.name)}さんの記録として読み込む</button>
+        <button type="button" class="button" data-log="as-mine">自分の記録として戻す</button><button type="button" class="link" data-log="cancel-import">やめる</button></p>
+        <p class="fine">「自分の記録として戻す」は、機種変更などで自分が前に書き出したファイルを戻す時だけ選んでください。</p></div>` : ''}
+      ${records.length ? `${whoButtons()}<p>${whoLabel() ? `${whoLabel()}は` : ''}${s.tries}件、うち釣れたのは${s.hits}件、合計${s.total}匹です。</p><ul class="catches">${list.map((r) => card(r, true)).join('')}</ul>`
     : available ? '<p>まだ記録がありません。釣れなかった日も残しておくと、釣れにくい条件が見えてきます。</p>' : ''}
-      <section><h2>バックアップ</h2>
+      ${available ? `<section><h2>あなたの名前</h2>
+        ${me && !naming ? `<p>書き出すファイルに「<strong>${esc(me.name)}</strong>」の名前が入ります。 <button type="button" class="link" data-log="rename">変える</button></p>`
+    : `<form class="name-form" data-log="name"><label>名前（あだ名でかまいません）<input name="name" maxlength="20" required value="${esc(me?.name ?? '')}" autocomplete="nickname"></label><button class="button">決める</button></form>
+        <p class="fine">仲間に渡すファイルに入り、仲間の画面でだれの記録かを見分けるのに使います。公開ページには出ません。</p>`}</section>` : ''}
+      ${others.length ? `<section><h2>仲間の記録</h2><ul class="friends">${others.map((o) => `<li>${esc(o.name)}　${records.filter((r) => r.owner?.id === o.id).length}件 <button type="button" class="link" data-log="forget" data-owner="${esc(o.id)}">消す</button></li>`).join('')}</ul>
+        <p class="fine">同じ人の新しいファイルを読み込むと、その人の記録は新しい内容に入れ替わります。仲間の記録はこの端末では直せません。</p></section>` : ''}
+      <section><h2>書き出し・読み込み</h2>
         <p>記録と写真は、この端末のブラウザの中だけに保存されます。ほかの人には見えませんが、ブラウザのデータを消すと記録も消えます。ときどきファイルに書き出してください。</p>
         ${left ? `<p><strong>まだ書き出していない記録が${left}件あります。</strong></p>` : ''}
-        <p class="actions"><button type="button" class="button" data-log="export" ${records.length ? '' : 'hidden'}>ファイルに書き出す</button>
-        <label class="button">ファイルから戻す<input type="file" accept=".json,application/json" data-log="import" class="visually-hidden"></label></p>
+        <p class="actions"><button type="button" class="button" data-log="export" ${mine().length ? '' : 'hidden'}>ファイルに書き出す</button>
+        <label class="button">ファイルから読み込む<input type="file" accept=".json,application/json" data-log="import" class="visually-hidden"></label></p>
         <p><strong>iPhoneでは、ホーム画面に追加したアイコンから開いて使ってください。</strong>Safariの画面で記録すると、しばらく開かなかった時に自動で消されることがあります。アイコンから開いた画面とSafariの画面では、記録は別々に保存されます。<strong>アイコンを消すと、記録も消えることがあります。</strong>消す前に、必ずファイルに書き出してください。</p>
-        <p class="fine">書き出したファイルには、写真とメモも入ります。</p>
+        <p>仲間と見せ合う時は、書き出したファイルを渡し、受け取ったファイルを「ファイルから読み込む」で選びます。仲間の記録は、自分の記録とは分けて並びます。</p>
+        <p class="fine">書き出すのは自分の記録だけで、写真・メモ・場所もすべて入ります。仲間から読み込んだ記録は入りません。</p>
       </section>
     </main>`;
 }
@@ -174,7 +213,7 @@ function renderPicks(name) {
   const f = root().querySelector('form').elements;
   const typed = f[name].value.trim();
   const usual = name === 'bait' ? BAITS : [ctx.all[f.species.value]?.method, ...Object.values(ctx.all).map((s) => s.method)];
-  const all = [...new Set([...records.map((r) => r[name]), ...usual])].filter(Boolean);
+  const all = [...new Set([...mine().map((r) => r[name]), ...usual])].filter(Boolean);
   const list = !typed || all.includes(typed) ? all : all.filter((v) => v.toLowerCase().includes(typed.toLowerCase()));
   root().querySelector(`[data-picks="${name}"]`).innerHTML = list.slice(0, MAX_PICKS)
     .map((v) => `<button type="button" data-log="pick" data-name="${name}" data-value="${esc(v)}" aria-pressed="${v === typed}">${esc(v)}</button>`).join('');
@@ -282,24 +321,47 @@ export async function fillConditions() {
   ctx.refresh();
 }
 
-export const refreshLog = () => { if (!form) renderRecords(); };
+export const refreshLog = () => { if (!form) renderRecords(note); };
 
 export function showLog([action, a, b]) {
+  note = '';
   if (action === 'new' && available) {
-    const last = records[0];
+    const last = mine()[0];
     const spot = ctx.spots.find((s) => s.id === a) ?? ctx.spots.find((s) => s.id === last?.spotId) ?? ctx.spots[0];
     return renderForm({
       id: crypto.randomUUID(), at: ctx.minuteNow(), spotId: spot.id, place: '', species: ctx.all[b] ? b : spot.species[0], fish: '',
       caught: true, count: null, size: null, method: '', bait: '', memo: '', photos: [], cond: null, updatedAt: 0,
     }, true);
   }
-  const record = action === 'edit' && records.find((r) => r.id === decodeURIComponent(a ?? ''));
+  const record = action === 'edit' && mine().find((r) => r.id === decodeURIComponent(a ?? ''));
   return record ? renderForm(record, false) : renderRecords();
 }
 
+/** 読み込んで、結果を伝える。owner があれば、その人の記録として入れ替える。 */
+async function bring(data, owner) {
+  try {
+    const { added, removed } = await importBackup(data, owner);
+    records = await loadCatches();
+    renderRecords(owner
+      ? `${owner.name}さんの記録を読み込みました（新しい記録${added}件${removed ? `、${owner.name}さんが消した記録${removed}件をこちらでも消しました` : ''}）。`
+      : added ? `${added}件の記録を戻しました。` : '新しく戻す記録はありませんでした。');
+  } catch (err) {
+    console.error(err);
+    await loadRecords();
+    renderRecords(`途中で止まりました。${err.added ?? 0}件は読み込めています。空き容量を確認して、同じファイルをもう一度選ぶと続きから読み込めます。`);
+  }
+  if (records.some((r) => !r.cond)) fillConditions().catch(console.error);
+}
+
 async function writeBackup() {
+  if (!me) {
+    renderRecords('書き出す前に、あなたの名前を決めてください。');
+    root().querySelector('.name-form input').focus();
+    return;
+  }
   const at = Date.now();
-  const file = new File([await exportFile(records)], `fishingspot-${nowKey().slice(0, 10)}.json`, { type: 'application/json' });
+  const label = me.name.replace(/[\\/:*?"<>|\s.]/g, '') || 'me';
+  const file = new File([await exportFile(mine(), me)], `fishingspot-${label}-${nowKey().slice(0, 10)}.json`, { type: 'application/json' });
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); } catch (err) { if (err.name === 'AbortError') return; throw err; }
@@ -316,7 +378,22 @@ async function writeBackup() {
 
 export function bindLog() {
   const view = root();
-  view.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+  view.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (e.target.dataset.log !== 'name') { save(); return; }
+    const name = e.target.elements.name.value.trim().slice(0, 20);
+    if (!name) return;
+    setMe({ id: me?.id ?? crypto.randomUUID(), name });
+    naming = false;
+    renderRecords('名前を決めました。');
+  });
+  // 全員・自分・仲間の切り替え。釣り場ページにもあるので、画面全体で受ける
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('button[data-who]');
+    if (!el) return;
+    who = el.dataset.who;
+    ctx.refresh();
+  });
   view.addEventListener('input', (e) => {
     if (['method', 'bait'].includes(e.target.name)) renderPicks(e.target.name);
     if (e.target.name) keepDraft();
@@ -347,16 +424,19 @@ export function bindLog() {
         if (draft?.base === editing.record) { draft.record.photos = [...editing.photos]; writeDraft(draft.id); }
       }
     } else if (kind === 'import') {
-      try {
-        const added = await importBackup(await e.target.files[0].text());
-        records = await loadCatches();
-        renderRecords(added ? `${added}件の記録を戻しました。` : '新しく戻す記録はありませんでした。');
-      } catch (err) {
+      const file = e.target.files[0];
+      e.target.value = '';
+      let data;
+      try { data = parseBackup(await file.text()); } catch (err) {
         console.error(err);
-        if (err.added === undefined) { renderRecords('ファイルを読み込めませんでした。FishingSpotで書き出したファイルか確認してください。'); return; }
-        await loadRecords();
-        renderRecords(`途中で止まりました。${err.added}件は戻せています。空き容量を確認して、同じファイルをもう一度選ぶと続きから戻せます。`);
+        renderRecords('ファイルを読み込めませんでした。FishingSpotで書き出したファイルか確認してください。');
+        return;
       }
+      // 名前のない古いファイルと、自分が書き出したファイルは、自分の記録として戻す
+      if (!data.owner || data.owner.id === me?.id) { await bring(data, null); return; }
+      pending = { data };
+      renderRecords();
+      root().querySelector('[data-log="as-friend"]').focus();
     } else if (form && !['method', 'bait'].includes(e.target.name)) {
       // 釣り方とエサは input で描き直し済み。ここでも描き直すと、押しかけた候補のボタンが消えてしまう
       if (e.target.name === 'spotId') {
@@ -377,6 +457,26 @@ export function bindLog() {
       renderPicks(name);
       [...view.querySelectorAll(`[data-picks="${name}"] button`)].find((b) => b.dataset.value === value)?.focus({ preventScroll: true });
       keepDraft();
+    }
+    if (el.dataset.log === 'as-friend' && pending) { const { data } = pending; pending = null; await bring(data, data.owner); }
+    if (el.dataset.log === 'as-mine' && pending) {
+      const { data } = pending;
+      pending = null;
+      // 新しい端末で前の端末のファイルを戻した時は、前の名前と番号を引き継ぐ。仲間の画面で同じ人のままになる
+      if (!me) setMe(data.owner);
+      await bring(data, null);
+    }
+    if (el.dataset.log === 'cancel-import') { pending = null; renderRecords(); }
+    if (el.dataset.log === 'rename') { naming = true; renderRecords(); root().querySelector('.name-form input').focus(); }
+    if (el.dataset.log === 'forget') {
+      const owner = friends().find((o) => o.id === el.dataset.owner);
+      if (!owner || !window.confirm(`${owner.name}さんの記録を、この端末から消します。${owner.name}さんの端末の記録は消えません。`)) return;
+      try {
+        for (const r of records.filter((x) => x.owner?.id === owner.id)) await removeCatch(r.id);
+      } catch (err) { console.error(err); }
+      await loadRecords();
+      if (!friends().length) who = 'all';
+      renderRecords(`${owner.name}さんの記録を消しました。`);
     }
     if (el.dataset.log === 'reload') { el.disabled = true; await loadRecords(); if (!form) renderRecords(); if (available) fillConditions().catch(console.error); }
     if (el.dataset.log === 'restart' && window.confirm('書きかけの内容を消します。保存済みの記録は消えません。')) { dropDraft(form.isNew ? 'new' : form.record.id); showLog(location.hash.split('/').slice(2)); }
