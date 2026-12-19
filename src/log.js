@@ -52,7 +52,9 @@ const whoButtons = () => (friends().length ? `<div class="picks who" role="group
   .map(([v, label]) => `<button type="button" data-who="${v}" aria-pressed="${who === v}">${label}</button>`).join('')}</div>` : '');
 const whoLabel = () => (!friends().length ? '' : { all: '全員の記録', me: '自分の記録', friends: '仲間の記録' }[who]);
 const root = () => document.getElementById('log-view');
-const photoUrl = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
+// 読み直した直後などに写真がうまく読めないことがある。1枚のせいで画面全体が出なくならないよう、読めない写真は飛ばす
+const blobUrl = (blob) => { try { return URL.createObjectURL(blob); } catch (err) { console.error(err); return ''; } };
+const photoUrl = (blob) => { const u = blobUrl(blob); if (u) urls.push(u); return u; };
 const freeUrls = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; };
 
 const UNREADABLE = '記録を読み出せませんでした。記録は消えずに残っている可能性があります。アイコンやブラウザのデータは消さないでください。';
@@ -104,9 +106,10 @@ function card(r, withSpot) {
   // 仲間の記録はこの端末では直せないので、開けないようにする
   const [open, close] = isMine(r) ? [`<a class="catch" href="#/log/edit/${encodeURIComponent(r.id)}">`, '</a>'] : ['<div class="catch">', '</div>'];
   // 写真は押すと大きく見る。欄のほかの所は今までどおり直す画面へ
-  const n = r.photos.length;
-  return `<li>${n ? `<button type="button" class="shot" data-photos="${esc(r.id)}" aria-label="${esc(fishName(r))}の写真を大きく見る${n > 1 ? `（${n}枚）` : ''}">
-    <img src="${photoUrl(r.photos[0])}" alt="" loading="lazy">${n > 1 ? `<span class="count" aria-hidden="true">${n}枚</span>` : ''}</button>` : ''}${open}
+  const n = r.photos?.length ?? 0;
+  const first = n ? photoUrl(r.photos[0]) : '';
+  return `<li>${first ? `<button type="button" class="shot" data-photos="${esc(r.id)}" aria-label="${esc(fishName(r))}の写真を大きく見る${n > 1 ? `（${n}枚）` : ''}">
+    <img src="${first}" alt="" loading="lazy">${n > 1 ? `<span class="count" aria-hidden="true">${n}枚</span>` : ''}</button>` : ''}${open}
     <span><strong>${esc(fishName(r))}　${result(r)}</strong>
     ${isMine(r) ? '' : `<span class="owner">${esc(r.owner.name)}さんの記録</span>`}
     <span>${dateText(r.at)}${withSpot ? `　${esc(spotName(r))}` : ''}</span>
@@ -430,7 +433,7 @@ function showPhotos(record) {
     viewer.count = count;
     viewer.querySelector('[data-pv="close"]').addEventListener('click', () => viewer.close());
     viewer.addEventListener('close', () => {
-      viewer.querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+      viewer.querySelectorAll('img').forEach((img) => { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); });
       strip.innerHTML = '';
       // 自分が足した履歴の上にいる時だけ戻す(読み直しで残った古い印では戻さない)
       if (history.state?.photos === viewer.mark) history.back();
@@ -440,7 +443,7 @@ function showPhotos(record) {
   const strip = viewer.querySelector('.pv-strip');
   const total = record.photos.length;
   // 一覧の描き直しで消える URL と分けるため、ここで使う分は別に作り、閉じる時に片付ける
-  strip.innerHTML = record.photos.map((p, i) => `<figure><img src="${URL.createObjectURL(p)}" alt="${esc(fishName(record))}の写真${total > 1 ? `（${i + 1}枚目）` : ''}"></figure>`).join('');
+  strip.innerHTML = record.photos.map((p, i) => `<figure><img src="${blobUrl(p)}" alt="${esc(fishName(record))}の写真${total > 1 ? `（${i + 1}枚目）` : ''}"></figure>`).join('');
   viewer.mark = Date.now();
   history.pushState({ ...history.state, photos: viewer.mark }, '');
   viewer.showModal();

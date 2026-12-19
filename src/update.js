@@ -20,7 +20,8 @@ async function check() {
   } catch { last = 0; } // 電波がない時は、次に戻ってきた時に確かめる
 }
 
-box.querySelector('button').addEventListener('click', () => location.reload());
+// 下まで動かした位置のまま読み直すと、iPhone のホーム画面アプリでは中身が出ず白いままになることがあった。先頭に戻してから読み直す
+box.querySelector('button').addEventListener('click', () => { window.scrollTo(0, 0); location.reload(); });
 window.addEventListener('hashchange', show);
 window.addEventListener('pageshow', check);
 window.addEventListener('online', check);

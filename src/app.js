@@ -341,8 +341,31 @@ async function loadBasics() {
   }
 }
 
+/**
+ * 画面を作る途中で止まった時、白いままにせず、見えている画面にお知らせを出す。
+ * 原因を突き止められるよう、エラーの文も添える。
+ */
+function fail(err) {
+  console.error(err);
+  const view = ['log', 'spot', 'list'].map((v) => $(`${v}-view`)).find((el) => !el.hidden) ?? $('list-view');
+  view.hidden = false;
+  view.querySelector('.oops')?.remove();
+  const box = document.createElement('div');
+  box.className = 'notice oops';
+  box.setAttribute('role', 'alert');
+  box.innerHTML = '<p>画面を表示できませんでした。下のボタンで読み込み直してください。</p><p class="actions"><button type="button" class="button main">読み込み直す</button></p><p class="fine"></p>';
+  box.querySelector('.fine').textContent = `エラーの内容: ${err?.message ?? err}`;
+  box.querySelector('button').addEventListener('click', () => { window.scrollTo(0, 0); location.reload(); });
+  view.prepend(box);
+  window.scrollTo(0, 0);
+}
+
 /** URLの # 以降で画面を切り替える。 #/ は一覧、 #/釣り場/魚/日時 は詳細。 */
 function route() {
+  try { showView(); } catch (err) { fail(err); }
+}
+
+function showView() {
   const [, id, ...rest] = location.hash.split('/');
   const [species, key] = rest;
   const spot = state.spots.find((s) => s.id === id);
@@ -447,9 +470,5 @@ try {
   document.addEventListener('visibilitychange', refreshConditions);
   window.addEventListener('pageshow', refreshConditions);
 } catch (err) {
-  console.error(err);
-  for (const id of ['notice', 'list-notice']) {
-    $(id).hidden = false;
-    $(id).textContent = '読み込みに失敗しました。再読み込みしてください。';
-  }
+  fail(err);
 }
