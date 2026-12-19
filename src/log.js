@@ -1,5 +1,5 @@
 // 釣果の記録ページ。app.js から必要なもの(釣り場・魚・潮位など)を受け取って動く。
-import { fetchPast, nowKey, tideName, weatherName } from './conditions.js';
+import { fetchPast, tideName, weatherName } from './conditions.js';
 import { compass } from './judge.js';
 import { addCond, cleanCond, exportFile, importBackup, loadCatches, parseBackup, loadDrafts, removeCatch, removeDraft, saveCatch, saveDraft, shrinkPhoto, summarize } from './store.js';
 
@@ -16,6 +16,22 @@ let form = null;
 let urls = [];
 let who = 'all'; // 見る記録: all 全員 / me 自分 / friends 仲間
 let pending = null; // 読み込む前に、誰の記録として入れるかを聞いているファイル
+// 仲間ごとに、前に読み込んだファイルを書き出した時刻。古いファイルを選んで、新しい記録を消してしまわないように
+const IMPORTED = 'importedAt';
+const importedAt = () => { try { return JSON.parse(localStorage.getItem(IMPORTED)) ?? {}; } catch { return {}; } };
+const when = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+
+/** 仲間のファイルを読み込む前の注意。ファイルにない記録は消えるので、その件数と、前に読み込んだファイルより古くないかを出す。 */
+function importNote({ data, gone, last }) {
+  const name = esc(data.owner.name);
+  const loses = gone ? `読み込むと、この端末にある${name}さんの記録のうち<strong>${gone}件が消えます</strong>。` : '';
+  if (pending.older) {
+    const made = data.exportedAt ? `${when(data.exportedAt)}に書き出したもの` : '書き出した時刻が入っていない、前の形のファイル';
+    return `<p class="warn">このファイル（${made}）は、前に読み込んだ${name}さんのファイル（${when(last)}に書き出し）より古いものです。${loses}新しいファイルがないか確かめてください。</p>`;
+  }
+  const made = data.exportedAt ? `<p class="fine">${when(data.exportedAt)}に書き出したファイルです。</p>` : '';
+  return `${made}${gone ? `<p>このファイルに入っていない${name}さんの記録${gone}件は、${name}さんが消したものとして、この端末からも消えます。</p>` : ''}`;
+}
 let naming = false; // 名前を変えている途中か
 
 /** この端末の持ち主の名前と、見分け用の番号。書き出すファイルに入る。番号は名前を変えても変わらない。 */
@@ -87,8 +103,10 @@ function condText(r) {
 function card(r, withSpot) {
   // 仲間の記録はこの端末では直せないので、開けないようにする
   const [open, close] = isMine(r) ? [`<a class="catch" href="#/log/edit/${encodeURIComponent(r.id)}">`, '</a>'] : ['<div class="catch">', '</div>'];
-  return `<li>${open}
-    ${r.photos[0] ? `<img src="${photoUrl(r.photos[0])}" alt="${esc(fishName(r))}の写真" loading="lazy">` : ''}
+  // 写真は押すと大きく見る。欄のほかの所は今までどおり直す画面へ
+  const n = r.photos.length;
+  return `<li>${n ? `<button type="button" class="shot" data-photos="${esc(r.id)}" aria-label="${esc(fishName(r))}の写真を大きく見る${n > 1 ? `（${n}枚）` : ''}">
+    <img src="${photoUrl(r.photos[0])}" alt="" loading="lazy">${n > 1 ? `<span class="count" aria-hidden="true">${n}枚</span>` : ''}</button>` : ''}${open}
     <span><strong>${esc(fishName(r))}　${result(r)}</strong>
     ${isMine(r) ? '' : `<span class="owner">${esc(r.owner.name)}さんの記録</span>`}
     <span>${dateText(r.at)}${withSpot ? `　${esc(spotName(r))}` : ''}</span>
@@ -140,7 +158,8 @@ function renderRecords(message = '') {
       ${available ? '' : '<p class="actions"><button type="button" class="button main" data-log="reload">もう一度読み込む</button></p>'}
       ${available ? [...drafts.values()].filter((d) => d.id === 'new' || current(d)).map((d) => `<p class="notice calm"><a href="#/log/${d.id === 'new' ? 'new' : `edit/${encodeURIComponent(d.id)}`}">${d.id === 'new' ? 'まだ保存していない、書きかけの釣果があります' : `${dateText(d.base.at)}の記録に、まだ保存していない変更があります`}（続きを書く）</a></p>`).join('') : ''}
       ${pending ? `<div class="notice calm" role="status"><p>このファイルは「<strong>${esc(pending.data.owner.name)}</strong>」さんの記録です（${pending.data.catches.length}件）。</p>
-        <p class="actions"><button type="button" class="button main" data-log="as-friend">${esc(pending.data.owner.name)}さんの記録として読み込む</button>
+        ${importNote(pending)}
+        <p class="actions"><button type="button" class="button${pending.older ? '' : ' main'}" data-log="as-friend">${esc(pending.data.owner.name)}さんの記録として読み込む</button>
         <button type="button" class="button" data-log="as-mine">自分の記録として戻す</button><button type="button" class="link" data-log="cancel-import">やめる</button></p>
         <p class="fine">「自分の記録として戻す」は、機種変更などで自分が前に書き出したファイルを戻す時だけ選んでください。</p></div>` : ''}
       ${records.length ? `${whoButtons()}<p>${whoLabel() ? `${whoLabel()}は` : ''}${s.tries}件、うち釣れたのは${s.hits}件、合計${s.total}匹です。</p><ul class="catches">${list.map((r) => card(r, true)).join('')}</ul>`
@@ -338,19 +357,22 @@ export function showLog([action, a, b]) {
 }
 
 /** 読み込んで、結果を伝える。owner があれば、その人の記録として入れ替える。 */
-async function bring(data, owner) {
+async function bring(data, owner, older = false) {
   try {
     const { added, removed } = await importBackup(data, owner);
     records = await loadCatches();
     renderRecords(owner
-      ? `${owner.name}さんの記録を読み込みました（新しい記録${added}件${removed ? `、${owner.name}さんが消した記録${removed}件をこちらでも消しました` : ''}）。`
+      ? `${owner.name}さんの記録を読み込みました（新しい記録${added}件${removed ? (older ? `、古いファイルに無かった記録${removed}件を消しました` : `、${owner.name}さんが消した記録${removed}件をこちらでも消しました`) : ''}）。`
       : added ? `${added}件の記録を戻しました。` : '新しく戻す記録はありませんでした。');
+    if (records.some((r) => !r.cond)) fillConditions().catch(console.error);
+    return true;
   } catch (err) {
     console.error(err);
     await loadRecords();
     renderRecords(`途中で止まりました。${err.added ?? 0}件は読み込めています。空き容量を確認して、同じファイルをもう一度選ぶと続きから読み込めます。`);
+    if (records.some((r) => !r.cond)) fillConditions().catch(console.error);
+    return false;
   }
-  if (records.some((r) => !r.cond)) fillConditions().catch(console.error);
 }
 
 async function writeBackup() {
@@ -361,7 +383,9 @@ async function writeBackup() {
   }
   const at = Date.now();
   const label = me.name.replace(/[\\/:*?"<>|\s.]/g, '') || 'me';
-  const file = new File([await exportFile(mine(), me)], `fishingspot-${label}-${nowKey().slice(0, 10)}.json`, { type: 'application/json' });
+  // Google ドライブなどは同じ名前のファイルも別々に残すので、どれが新しいか分かるよう時刻(分まで)も付ける。例: fishingspot-けん-2026-12-19-1432.json
+  const stamp = ctx.minuteNow().replace('T', '-').replace(':', '');
+  const file = new File([await exportFile(mine(), me)], `fishingspot-${label}-${stamp}.json`, { type: 'application/json' });
   const touch = matchMedia('(pointer: coarse)').matches;
   if (touch && navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); } catch (err) { if (err.name === 'AbortError') return; throw err; }
@@ -376,8 +400,63 @@ async function writeBackup() {
   renderRecords('書き出しました。保存先にファイルがあるか確認してください。');
 }
 
+/**
+ * 釣果の写真を画面いっぱいに出す。2枚以上は左右にめくる。
+ * 開く時に履歴を1つ足し、ブラウザの「戻る」(画面の左端から右へなぞる)でも閉じられるようにする。
+ */
+let viewer;
+function showPhotos(record) {
+  if (!viewer) {
+    viewer = document.createElement('dialog');
+    viewer.className = 'photo-view';
+    viewer.setAttribute('aria-label', '釣果の写真');
+    viewer.innerHTML = `<div class="pv-strip"></div>
+      <button type="button" class="pv-step" data-pv="-1" aria-label="前の写真">‹</button><button type="button" class="pv-step" data-pv="1" aria-label="次の写真">›</button>
+      <div class="pv-top"><span class="pv-count" aria-live="polite"></span><button type="button" class="button" data-pv="close">閉じる</button></div>`;
+    document.body.append(viewer);
+    const strip = viewer.querySelector('.pv-strip');
+    const count = () => {
+      const total = strip.children.length;
+      const at = Math.round(strip.scrollLeft / strip.clientWidth) + 1;
+      viewer.querySelector('.pv-count').textContent = total > 1 ? `${Math.min(at, total)} / ${total}` : '';
+      viewer.querySelector('[data-pv="-1"]').disabled = at <= 1;
+      viewer.querySelector('[data-pv="1"]').disabled = at >= total;
+    };
+    // マウスではめくれないので、Mac 用に前後のボタンと矢印キーでも動かす
+    const step = (d) => strip.scrollBy({ left: d * strip.clientWidth, behavior: 'smooth' });
+    viewer.querySelectorAll('.pv-step').forEach((b) => b.addEventListener('click', () => step(Number(b.dataset.pv))));
+    viewer.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); } });
+    strip.addEventListener('scroll', count, { passive: true });
+    viewer.count = count;
+    viewer.querySelector('[data-pv="close"]').addEventListener('click', () => viewer.close());
+    viewer.addEventListener('close', () => {
+      viewer.querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+      strip.innerHTML = '';
+      // 自分が足した履歴の上にいる時だけ戻す(読み直しで残った古い印では戻さない)
+      if (history.state?.photos === viewer.mark) history.back();
+    });
+    window.addEventListener('popstate', () => { if (viewer.open) viewer.close(); });
+  }
+  const strip = viewer.querySelector('.pv-strip');
+  const total = record.photos.length;
+  // 一覧の描き直しで消える URL と分けるため、ここで使う分は別に作り、閉じる時に片付ける
+  strip.innerHTML = record.photos.map((p, i) => `<figure><img src="${URL.createObjectURL(p)}" alt="${esc(fishName(record))}の写真${total > 1 ? `（${i + 1}枚目）` : ''}"></figure>`).join('');
+  viewer.mark = Date.now();
+  history.pushState({ ...history.state, photos: viewer.mark }, '');
+  viewer.showModal();
+  strip.scrollLeft = 0;
+  viewer.classList.toggle('many', total > 1);
+  viewer.count();
+}
+
 export function bindLog() {
   const view = root();
+  // 釣り場ページにも釣果の欄があるので、画面全体で受ける
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('button[data-photos]');
+    const record = el && records.find((r) => r.id === el.dataset.photos);
+    if (record?.photos.length) showPhotos(record);
+  });
   view.addEventListener('submit', (e) => {
     e.preventDefault();
     if (e.target.dataset.log !== 'name') { save(); return; }
@@ -434,7 +513,10 @@ export function bindLog() {
       }
       // 名前のない古いファイルと、自分が書き出したファイルは、自分の記録として戻す
       if (!data.owner || data.owner.id === me?.id) { await bring(data, null); return; }
-      pending = { data };
+      const ids = new Set(data.catches.map((r) => r.id));
+      const gone = records.filter((r) => r.owner?.id === data.owner.id && !ids.has(r.id)).length;
+      const last = importedAt()[data.owner.id] ?? null;
+      pending = { data, gone, last, older: Boolean(last) && (!data.exportedAt || data.exportedAt < last) };
       renderRecords();
       root().querySelector('[data-log="as-friend"]').focus();
     } else if (form && !['method', 'bait'].includes(e.target.name)) {
@@ -458,7 +540,15 @@ export function bindLog() {
       [...view.querySelectorAll(`[data-picks="${name}"] button`)].find((b) => b.dataset.value === value)?.focus({ preventScroll: true });
       keepDraft();
     }
-    if (el.dataset.log === 'as-friend' && pending) { const { data } = pending; pending = null; await bring(data, data.owner); }
+    if (el.dataset.log === 'as-friend' && pending) {
+      const { data, older } = pending;
+      pending = null;
+      if (await bring(data, data.owner, older) && data.exportedAt) {
+        const seen = importedAt();
+        seen[data.owner.id] = Math.max(seen[data.owner.id] ?? 0, data.exportedAt);
+        try { localStorage.setItem(IMPORTED, JSON.stringify(seen)); } catch (err) { console.error(err); }
+      }
+    }
     if (el.dataset.log === 'as-mine' && pending) {
       const { data } = pending;
       pending = null;

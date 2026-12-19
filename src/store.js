@@ -63,7 +63,7 @@ const toDataUrl = (blob) => new Promise((resolve, reject) => {
 /** 書き出す。owner は書き出した人(名前と、端末ごとの見分け用の番号)。 */
 export async function exportFile(records, owner) {
   const catches = await Promise.all(records.map(async ({ owner: _, ...r }) => ({ ...r, photos: await Promise.all(r.photos.map(toDataUrl)) })));
-  return new Blob([JSON.stringify({ app: 'FishingSpot', version: 2, owner, catches })], { type: 'application/json' });
+  return new Blob([JSON.stringify({ app: 'FishingSpot', version: 2, owner, exportedAt: Date.now(), catches })], { type: 'application/json' });
 }
 
 const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -80,11 +80,11 @@ export function cleanCond(c) {
 const parseOwner = (o) => (o && typeof o.id === 'string' && o.id && typeof o.name === 'string'
   ? { id: o.id.slice(0, 64), name: o.name.trim().slice(0, 20) || '名前なし' } : null);
 
-/** バックアップの中身を確かめ、使える項目だけにする。写真は data URL のまま返す。名前のない古いファイルは owner が null。 */
+/** バックアップの中身を確かめ、使える項目だけにする。写真は data URL のまま返す。名前のない古いファイルは owner が null、書き出した時刻(exportedAt)のない古いファイルは exportedAt が null。 */
 export function parseBackup(json) {
   const data = JSON.parse(json);
   if (data?.app !== 'FishingSpot' || !Array.isArray(data.catches)) throw new Error('FishingSpotのバックアップではありません');
-  return { owner: parseOwner(data.owner), catches: data.catches.filter((r) => r && typeof r.id === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.at)).map((r) => ({
+  return { owner: parseOwner(data.owner), exportedAt: positive(data.exportedAt), catches: data.catches.filter((r) => r && typeof r.id === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.at)).map((r) => ({
     id: r.id.slice(0, 64),
     at: r.at,
     spotId: text(r.spotId, 64),

@@ -157,3 +157,10 @@ test('登録データの形が正しい', async () => {
     assert.ok(s.months.every((m) => [0, 1, 2, 3].includes(m)));
   }
 });
+
+test('書き出した時刻を読み、無い・おかしい時は null にする', () => {
+  const file = (extra) => JSON.stringify({ app: 'FishingSpot', version: 2, owner: { id: 'a', name: 'けん' }, catches: [], ...extra });
+  assert.equal(parseBackup(file({ exportedAt: 1797662325980 })).exportedAt, 1797662325980);
+  assert.equal(parseBackup(file({})).exportedAt, null);
+  assert.equal(parseBackup(file({ exportedAt: '昨日' })).exportedAt, null);
+});
